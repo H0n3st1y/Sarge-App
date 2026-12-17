@@ -386,8 +386,18 @@ function nameSheet() {
     <button class="btn primary wide" type="submit">Start</button></form>`;
 }
 
+// Shown in Settings so you can check on the iPhone, before going into airplane mode,
+// that Sarge has saved itself for offline use.
+function offlineStatus() {
+  if (!("serviceWorker" in navigator)) return { ok: false, text: "This browser can't save Sarge for offline use." };
+  if (navigator.serviceWorker.controller) return { ok: true, text: "Ready for airplane mode. Sarge is saved on this phone." };
+  return { ok: false, text: "Not saved for offline yet. With internet on, close Sarge and open it again." };
+}
+
 function settingsSheet() {
-  return `${isDemo() ? `<p class="muted">You're in Jordan's demo. The clock runs from 5:55 PM so Calc starts on its own in 5 minutes.</p>
+  const off = offlineStatus();
+  return `<div class="offline ${off.ok ? "ok" : "no"}">${svg(off.ok ? '<path d="M20 6 9 17l-5-5"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>')}<span>${off.text}</span></div>
+    ${isDemo() ? `<p class="muted">You're in Jordan's demo. The clock runs from 5:55 PM so Calc starts on its own in 5 minutes.</p>
       <button class="btn primary wide" data-act="demo">Restart Jordan's demo</button>` : ""}
     <button class="btn wide" data-sheet="name">${isDemo() ? "Leave demo and start my own plan" : "Start over"}</button>
     ${!isDemo() ? `<button class="btn wide" data-act="demo">Try Jordan's demo</button>` : ""}
@@ -674,6 +684,9 @@ function toast(msg) {
 /* ---------------- boot ---------------- */
 
 load();
+// A demo started hours ago (say, the night before the pitch) would have run past Calc.
+// Start it fresh so it always opens at 5:55 PM with the countdown at 5:00.
+if (S.state?.mode === "demo" && S.state.clock && Date.now() - S.state.clock.real > 3 * 60 * MIN) startDemo();
 // A session that's running stays on screen after a reload or reopening the app.
 S.sessionOpen = S.state?.sessions.find((s) => s.status === "live")?.id || null;
 render();
