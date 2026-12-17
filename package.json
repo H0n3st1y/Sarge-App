@@ -1,0 +1,11 @@
+{
+  "name": "sarge-app",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sarge: other apps plan your day. Sarge makes sure you do it.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "start": "node serve.js"
+  }
+}
