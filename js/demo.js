@@ -43,6 +43,9 @@ export function demoState(now) {
     h(-6, 16, 0, 1, "Bio"), h(-6, 17, 0, 15, "Chem", "YouTube"),
   ];
 
+  // How long each subject's blocks really ran. Bio runs long, which is the Honest Estimates story.
+  const focusLen = { Bio: 65, Calc: 55, Chem: 50, History: 45 };
+
   // Most recent Sunday at 8:14 PM: when Jordan's motivated self signed for today.
   const sunday = addDays(now, -new Date(now).getDay() || -7);
   return {
@@ -60,6 +63,21 @@ export function demoState(now) {
     factors: { Bio: 1.3, Calc: 1.1, History: 1, Chem: 1 },
     commitment: { day: new Date(now).toDateString(), signedAt: atTime(sunday, 20, 14), signedBy: "Jordan", note: "Tuesday's plan. No skipping, no moving it." },
     ladder: { level: 0, lockdownUntil: null },
+    // Focus minutes for the Focus tab: every finished session above, plus two extra open blocks.
+    // Sample data, labeled on screen. No sample time-lapses: those only come from the real camera.
+    focus: {
+      log: [
+        ...history.map((x, i) => ({
+          id: `f-demo-${i}`, start: x.plannedStart + x.slipMin * MIN, end: x.plannedStart + (x.slipMin + focusLen[x.subject]) * MIN,
+          focusMin: focusLen[x.subject], subject: x.subject, sessionId: null, plannedMin: 50, completed: true, timelapseId: null, sample: true,
+        })),
+        { id: "f-demo-x1", start: t(20, 0, -2), end: t(20, 35, -2), focusMin: 35, subject: "Spanish", plannedMin: 0, completed: true, timelapseId: null, sample: true },
+        { id: "f-demo-x2", start: t(19, 30, -4), end: t(19, 55, -4), focusMin: 25, subject: "English", plannedMin: 25, completed: true, timelapseId: null, sample: true },
+      ],
+      active: null,
+      prefs: { min: 50, subject: "Calc", camera: true },
+    },
+    timelapses: [],
     squad: {
       sample: true,
       members: [

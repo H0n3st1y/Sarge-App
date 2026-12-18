@@ -91,3 +91,77 @@ test("demo day matches the pitch script", () => {
   assert.equal(weeklyReport(s.history, now).avgStartGap, 6); // Slip Report: 6 min average start gap
   assert.equal(s.factors.Bio, 1.3); // chapter 7 took 65 minutes, not 50
 });
+
+/* ---------------- focus timer + time-lapse ---------------- */
+import { fmtMinutes, focusStats, frameInterval, thinFrames, speedLabel, videoSeconds, TL_MAX_FRAMES, dayKey } from "../js/core.js";
+
+test("fmtMinutes", () => {
+  assert.equal(fmtMinutes(0), "0m");
+  assert.equal(fmtMinutes(45), "45m");
+  assert.equal(fmtMinutes(60), "1h");
+  assert.equal(fmtMinutes(85), "1h 25m");
+});
+
+test("focus stats: today, week bars, subjects, streak", () => {
+  const log = [
+    { start: atTime(now, 15, 30), focusMin: 50, subject: "Chem" },
+    { start: atTime(now, 16, 45), focusMin: 40, subject: "History" },
+    { start: atTime(addDays(now, -1), 16, 0), focusMin: 25, subject: "Chem" },
+    { start: atTime(addDays(now, -2), 16, 0), focusMin: 20, subject: "Bio" },
+    // gap on day -3 breaks the streak
+    { start: atTime(addDays(now, -4), 16, 0), focusMin: 60, subject: "Bio" },
+    { start: atTime(addDays(now, -20), 16, 0), focusMin: 99, subject: "Calc" }, // outside the week
+  ];
+  const f = focusStats(log, now);
+  assert.equal(f.todayMin, 90);
+  assert.equal(f.streak, 3);
+  assert.equal(f.weekMin, 195);
+  assert.equal(f.blocks, 5);
+  assert.equal(f.days.length, 7);
+  assert.equal(f.days[6].key, dayKey(now));
+  assert.equal(f.days[6].min, 90);
+  assert.deepEqual(f.bySubject[0], { subject: "Bio", min: 80 });
+});
+
+test("streak still counts through yesterday before you study today", () => {
+  const log = [1, 2, 3].map((d) => ({ start: atTime(addDays(now, -d), 16, 0), focusMin: 25, subject: "Calc" }));
+  assert.equal(focusStats(log, now).streak, 3);
+  assert.equal(focusStats([], now).streak, 0);
+});
+
+test("demo week has a 7-day focus streak", () => {
+  const st = demoState(now);
+  const f = focusStats(st.focus.log, now);
+  assert.equal(f.streak, 7);
+  assert.equal(f.todayMin, 95); // Chem 50 + History 45, already done today
+  assert.deepEqual(st.timelapses, []);
+});
+
+test("time-lapse frame interval fits the block into about 30 seconds of video", () => {
+  assert.equal(frameInterval(25), 1.5); // 1500s / 900 = 1.67 -> 1.5
+  assert.equal(frameInterval(50), 3.5); // 3000s / 900 = 3.33 -> 3.5
+  assert.equal(frameInterval(90), 6);
+  assert.equal(frameInterval(0), 1); // open-ended
+  assert.equal(frameInterval(5), 1); // never faster than 1 a second
+  assert.equal(frameInterval(1000), 30); // never slower than 30 s
+  for (const m of [25, 50, 90]) {
+    const frames = (m * 60) / frameInterval(m);
+    assert.ok(frames > TL_MAX_FRAMES * 0.85 && frames < TL_MAX_FRAMES * 1.15, `${m} min -> ${frames} frames`);
+  }
+});
+
+test("thinning keeps every other frame and doubles the interval", () => {
+  const frames = Array.from({ length: 10 }, (_, i) => `f${i}`);
+  const times = frames.map((_, i) => i * 1000);
+  const t = thinFrames(frames, times, 2);
+  assert.deepEqual(t.frames, ["f0", "f2", "f4", "f6", "f8"]);
+  assert.deepEqual(t.times, [0, 2000, 4000, 6000, 8000]);
+  assert.equal(t.interval, 4);
+});
+
+test("speed and length labels", () => {
+  assert.equal(speedLabel(3.5), "105x");
+  assert.equal(speedLabel(1), "30x");
+  assert.equal(videoSeconds(900), 30);
+  assert.equal(videoSeconds(857), 28.6);
+});

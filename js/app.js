@@ -2,14 +2,18 @@
 import {
   MIN, ON_TIME_MIN, dayKey, atTime, addDays, clock, countdown, slipMinutes, isOnTime,
   updateFactor, honestMinutes, schedule, nextRung, isLockedDown, LOCKDOWN_MS, weeklyReport,
+  FOCUS_PRESETS, BREAK_PRESET_MIN, fmtMinutes, focusStats, frameInterval, speedLabel, videoSeconds,
 } from "./core.js";
 import { demoState } from "./demo.js";
+import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
+import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
 
 const KEY = "sarge.v1";
 const TAGS = ["YouTube", "Phone", "Friends", "Games", "Other"];
 const SUBJECT_ICON = { Calc: "∫", Bio: "B", Chem: "C", History: "H", English: "E", Spanish: "S", Physics: "P" };
 
 const S = { state: null, tab: "today", sheet: null, sessionOpen: null, hold: null };
+const newFocus = () => ({ log: [], active: null, prefs: { min: 50, subject: "Calc", camera: true } });
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -22,6 +26,11 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) S.state = JSON.parse(raw);
+    if (S.state) {
+      // Older saves (before the Focus tab) have no focus log or time-lapse list.
+      S.state.focus ||= newFocus();
+      S.state.timelapses ||= [];
+    }
   } catch {
     S.state = null;
   }
@@ -39,7 +48,10 @@ function startDemo() {
   const day = new Date();
   day.setDate(day.getDate() + (2 - day.getDay()));
   const target = atTime(day.getTime(), 17, 55);
+  stopFocusHard();
+  const keepTL = S.state?.timelapses || []; // your own recordings survive a demo restart
   S.state = demoState(target);
+  S.state.timelapses = keepTL;
   S.state.clock = { real: Date.now(), demo: target };
   S.tab = "today";
   S.sheet = null;
@@ -48,11 +60,14 @@ function startDemo() {
   render();
 }
 function startReal(name) {
+  stopFocusHard();
+  const keepTL = S.state?.timelapses || [];
   S.state = {
     version: 1, mode: "real", profile: { name: name || "You" },
     window: { startH: 15, startM: 30, endH: 22, endM: 0 },
     tasks: [], sessions: [], history: [], factors: {}, commitment: null,
     ladder: { level: 0, lockdownUntil: null }, squad: null, clock: null,
+    focus: newFocus(), timelapses: keepTL,
   };
   S.tab = "plan";
   S.sheet = null;
@@ -85,6 +100,7 @@ function tick() {
       if (!s.actualStart && t >= s.start + s.plannedMin * MIN) {
         s.status = "skipped";
         s.slipMin = s.plannedMin;
+        if (TL.owner === s.id) TL.stop(); // never checked in: nothing worth keeping
         S.state.history.push({ plannedStart: s.start, slipMin: s.plannedMin, subject: s.subject, tag: "Skipped" });
         changed = true;
       } else if (s.actualStart && t >= sessionEnd(s)) {
@@ -92,6 +108,16 @@ function tick() {
         changed = true;
       }
     }
+  }
+  const fa = S.state.focus.active;
+  if (fa?.phase === "focus" && fa.plannedMin && focusElapsed(fa) >= fa.plannedMin * MIN) {
+    completeFocus(true);
+    changed = true;
+  } else if (fa?.phase === "break" && t >= fa.breakUntil) {
+    S.state.focus.active = null;
+    chime();
+    toast("Break's over. Next block when you're ready.");
+    changed = true;
   }
   const L = S.state.ladder;
   if (L.lockdownUntil && t >= L.lockdownUntil) {
@@ -121,6 +147,15 @@ function updateLive() {
       ring.style.setProperty("--p", p.toFixed(4));
     }
   }
+  const fa = S.state.focus?.active;
+  if (fa?.phase === "focus") {
+    const el = focusElapsed(fa);
+    document.querySelectorAll("[data-f-elapsed]").forEach((x) => (x.textContent = countdown(el)));
+    document.querySelectorAll("[data-f-left]").forEach((x) => (x.textContent = countdown(fa.plannedMin * MIN - el)));
+    const fr = $("[data-f-ring]");
+    if (fr && fa.plannedMin) fr.style.setProperty("--p", Math.min(1, el / (fa.plannedMin * MIN)).toFixed(4));
+  }
+  document.querySelectorAll("[data-frames]").forEach((x) => (x.textContent = `${TL.frames.length} frames · ${speedLabel(TL.interval)}`));
 }
 
 function finishSession(s, t, auto) {
@@ -130,6 +165,15 @@ function finishSession(s, t, auto) {
   const planned = s.originalMin || s.plannedMin;
   const before = S.state.factors[s.subject] ?? 1;
   S.state.factors[s.subject] = updateFactor(before, planned, actual);
+  // Planned sessions count toward focus time too.
+  const entry = { id: `f-${Math.random().toString(36).slice(2, 9)}`, start: s.actualStart, end: t, focusMin: actual, subject: s.subject, title: s.title, sessionId: s.id, plannedMin: planned, completed: true, timelapseId: null };
+  S.state.focus.log.push(entry);
+  if (TL.owner === s.id) finishRecording({ subject: s.subject, title: s.title, plannedMin: s.plannedMin, focusMin: actual }).then((id) => {
+    if (!id) return;
+    entry.timelapseId = id;
+    save();
+    toast("Time-lapse saved. It's in Focus.");
+  });
   if (S.sessionOpen === s.id) S.sessionOpen = null;
   toast(auto ? `${s.subject} done. Nice.` : `${s.subject} done in ${actual} min.`);
 }
@@ -138,6 +182,7 @@ function finishSession(s, t, auto) {
 
 const TABS = [
   ["today", "Today", '<path d="M8 2v4M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 10h18"/>'],
+  ["focus", "Focus", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5M12 2v3"/>'],
   ["plan", "Plan", '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>'],
   ["report", "Slip Report", '<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>'],
   ["squad", "Squad", '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.4 0 4 1.5 4.5 4"/>'],
@@ -152,7 +197,7 @@ function render() {
     $("#sheet").innerHTML = S.sheet === "name" ? sheetWrap("Start your own plan", nameSheet()) : "";
     return;
   }
-  const views = { today: todayView, plan: planView, report: reportView, squad: squadView };
+  const views = { today: todayView, focus: focusView, plan: planView, report: reportView, squad: squadView };
   app.innerHTML = `
     <header class="top">
       <div class="brand">${LOGO}<span>Sarge</span></div>
@@ -165,8 +210,12 @@ function render() {
     </nav>`;
   const s = S.state.sessions.find((x) => x.id === S.sessionOpen && x.status === "live");
   $("#session").innerHTML = s ? sessionView(s) : "";
-  document.body.classList.toggle("in-session", Boolean(s));
+  const fa = S.state.focus.active;
+  $("#focus").innerHTML = fa ? focusScreen(fa) : "";
+  document.body.classList.toggle("in-session", Boolean(s || fa));
   $("#sheet").innerHTML = S.sheet ? renderSheet() : "";
+  TL.attach($("[data-cam-slot]"));
+  mountPlayer();
   updateLive();
 }
 
@@ -205,7 +254,7 @@ function todayView() {
   return `
     <p class="eyebrow">${d.toLocaleDateString("en-US", isDemo() ? { weekday: "long" } : { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
     <h1>Today</h1>
-    ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">All done</div><h2>Nothing left today.</h2><p>Your evening is free.</p></section>`}
+    ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">All done</div><h2>Nothing left today.</h2><p>Your evening is free. Want extra reps?</p><button class="btn wide" data-tab="focus">Start a focus block</button></section>`}
     ${locked ? `<div class="commit-strip">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')}<span>Signed ${esc(signedLabel())}. Today's plan can't be moved.</span></div>` : ""}
     <div class="section-head"><h2>Today's plan</h2><span>${list.filter((s) => s.status === "done").length} of ${list.length} done</span></div>
     ${list.length ? `<ul class="plan">${list.map((s) => `
@@ -265,7 +314,8 @@ function sessionView(s) {
   return `<div class="session">
     <p class="eyebrow">${esc(s.subject)} · ${isOnTime(s.slipMin) ? "started on time" : `started ${s.slipMin} min late`}</p>
     <h1>${esc(s.title)}</h1>
-    <div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div></div>
+    ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div>` : `<div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div></div>
+    ${TL.supported() && !TL.active ? `<button class="btn tl-start" data-act="session-tl" data-id="${s.id}">${svg(CAM_ICON)} Record a time-lapse</button>` : ""}`}
     ${s.slipMin > ON_TIME_MIN && !s.tag ? `<div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip" data-act="tag" data-id="${s.id}" data-tag="${g}">${g}</button>`).join("")}</div></div>` : ""}
     <div class="session-actions">
       <button class="btn" data-act="extend" data-id="${s.id}">Need 10 more min</button>
@@ -279,6 +329,400 @@ function quitButton(s, locked) {
   if (locked) return `<p class="locked-note">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')} Lockdown: quitting is off until ${clock(S.state.ladder.lockdownUntil)} tomorrow.</p>`;
   return `<button class="quit" data-act="quit" data-id="${s.id}">Quit session</button>`;
 }
+
+/* ---------- Focus: timer + time-lapse ---------- */
+
+const CAM_ICON = '<path d="M3 8a2 2 0 0 1 2-2h2l1.5-2h7L17 6h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>';
+const FLIP_ICON = '<path d="M4 9a8 8 0 0 1 14-3l2 2"/><path d="M20 4v4h-4"/><path d="M20 15a8 8 0 0 1-14 3l-2-2"/><path d="M4 20v-4h4"/>';
+const PLAY_ICON = '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>';
+
+const focusElapsed = (a) => a.accMs + (a.runningSince ? now() - a.runningSince : 0);
+const tlById = (id) => S.state.timelapses.find((x) => x.id === id);
+
+// Live camera card. The <video> element itself is moved in after render (TL.attach).
+function camCard() {
+  return `<div class="cam" data-cam-slot>
+    <span class="rec"><i></i> REC <b data-frames></b></span>
+    <button class="cam-flip" data-act="cam-flip" aria-label="Switch camera">${svg(FLIP_ICON)}</button>
+  </div>`;
+}
+
+function focusView() {
+  const t = now();
+  const st = S.state.focus;
+  const p = st.prefs;
+  const f = focusStats(st.log, t);
+  const subjects = [...new Set(["Calc", "Bio", "Chem", "History", "English", "Spanish", "Physics", ...S.state.tasks.map((k) => k.subject)])];
+  const interval = frameInterval(p.min);
+  const max = Math.max(60, ...f.days.map((d) => d.min));
+  const camOk = TL.supported();
+  return `
+    <p class="eyebrow">Focus Timer</p>
+    <h1>Focus</h1>
+    <section class="focus-setup">
+      <label class="field">What are you working on?<select id="focus-subject">${subjects.map((x) => `<option ${x === p.subject ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+      <div class="seg" role="group" aria-label="Focus length">
+        ${FOCUS_PRESETS.map((m) => `<button class="${p.min === m ? "on" : ""}" data-act="pref-min" data-min="${m}">${m}<small>min</small></button>`).join("")}
+        <button class="${!p.min ? "on" : ""}" data-act="pref-min" data-min="0">Open<small>no limit</small></button>
+      </div>
+      <button class="toggle-row" data-act="pref-cam" ${camOk ? "" : "disabled"} aria-pressed="${camOk && p.camera}">
+        <span class="toggle-icon">${svg(CAM_ICON)}</span>
+        <span class="toggle-text"><b>Time-lapse</b><span>${camOk
+          ? p.min ? `A frame every ${interval}s. ${p.min} min becomes a ${videoSeconds(Math.round((p.min * 60) / interval))}s video.` : "Starts at 1 frame a second, then thins out. Always 15 to 30s of video."
+          : "This browser can't use the camera."}</span></span>
+        <span class="switch ${camOk && p.camera ? "on" : ""}"><i></i></span>
+      </button>
+      <button class="btn primary big" data-act="focus-start">Start ${p.min ? `${p.min} min` : "open"} focus</button>
+    </section>
+
+    <div class="tiles">
+      <div><b>${fmtMinutes(f.todayMin)}</b><span>today</span></div>
+      <div><b>${f.streak}<small> day${f.streak === 1 ? "" : "s"}</small></b><span>streak</span></div>
+      <div><b>${fmtMinutes(f.weekMin)}</b><span>this week</span></div>
+    </div>
+    <section class="panel">
+      <h2>Focus minutes by day</h2>
+      <div class="bars">${f.days.map((d) => `<div class="bar"><span class="bar-val">${d.min ? (d.min >= 60 ? `${Math.round(d.min / 6) / 10}h` : d.min) : "·"}</span><i style="height:${d.min ? Math.max(4, (d.min / max) * 100) : 2}%" class="${d.min ? "good" : "none"}"></i><span>${d.label}</span></div>`).join("")}</div>
+    </section>
+    ${f.bySubject.length ? `<section class="panel"><h2>Where the time went</h2><ul class="subj-split">${f.bySubject.map((x) => `<li><span class="subj">${esc(subjectIcon(x.subject))}</span><span class="who">${esc(x.subject)}</span><span class="split-bar"><i style="width:${Math.round((x.min / f.weekMin) * 100)}%"></i></span><b>${fmtMinutes(x.min)}</b></li>`).join("")}</ul></section>` : ""}
+    ${isDemo() ? `<p class="muted center sample-line">Past focus minutes are Jordan's sample week.</p>` : ""}
+
+    <div class="section-head"><h2>Time-lapses</h2><span>${S.state.timelapses.length || ""}</span></div>
+    ${S.state.timelapses.length ? `<ul class="tl-grid">${S.state.timelapses.map((x) => `
+      <li><button data-act="tl-open" data-id="${x.id}" aria-label="Play ${esc(x.subject)} time-lapse">
+        <img src="${x.thumb}" alt="">
+        <span class="tl-badge">${speedLabel(x.interval)}</span>
+        <span class="tl-meta"><b>${esc(x.subject)}</b><span>${fmtMinutes(x.focusMin)} · ${new Date(x.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></span>
+      </button></li>`).join("")}</ul>`
+      : `<div class="empty"><p>Turn on Time-lapse and prop your phone up. Sarge films your desk, speeds it up, and stamps your focus time on it.</p></div>`}`;
+}
+
+function focusScreen(a) {
+  if (a.phase === "break") {
+    return `<div class="session focus-break">
+      <p class="eyebrow">Break</p>
+      <h1>Stand up. Drink water.</h1>
+      <div class="ring" style="--p:0"><div class="ring-inner"><span data-until="${a.breakUntil}"></span><small>left of ${BREAK_PRESET_MIN} min</small></div></div>
+      <p class="session-note">Sarge will chime when it's time to go again.</p>
+      <button class="btn big" data-act="focus-close">End break</button>
+    </div>`;
+  }
+  if (a.phase === "done") return focusDone(a);
+  const paused = !a.runningSince;
+  const big = a.plannedMin ? `<span data-f-left></span><small>left of ${a.plannedMin} min</small>` : `<span data-f-elapsed></span><small>focused so far</small>`;
+  return `<div class="session focusing ${paused ? "paused" : ""}">
+    <p class="eyebrow">Focus · ${esc(a.subject)}</p>
+    ${a.recording && TL.owner === "focus" ? `${camCard()}<div class="cam-timer">${big}</div>`
+      : `<div class="ring" ${a.plannedMin ? "data-f-ring" : ""} style="--p:${a.plannedMin ? 0 : 1}"><div class="ring-inner">${big}</div></div>`}
+    ${paused ? `<p class="pill warn">Paused</p>` : ""}
+    ${a.away.count ? `<p class="away-note">Left Sarge ${a.away.count} time${a.away.count === 1 ? "" : "s"} · ${countdown(a.away.sec * 1000)} away</p>` : `<p class="session-note">Leaving Sarge gets logged.</p>`}
+    <div class="session-actions">
+      <button class="btn" data-act="${paused ? "focus-resume" : "focus-pause"}">${paused ? "Resume" : "Pause"}</button>
+      <button class="btn primary" data-act="focus-finish">${a.plannedMin ? "Done early" : "Done"}</button>
+    </div>
+  </div>`;
+}
+
+function focusDone(a) {
+  const mins = a.focusMin;
+  const tl = a.timelapseId && tlById(a.timelapseId);
+  return `<div class="session focus-done">
+    <p class="eyebrow">${a.completed ? "Focus complete" : "Ended early"} · ${esc(a.subject)}</p>
+    <h1>${mins ? fmtMinutes(mins) : "Under a minute"} of ${esc(a.subject)}</h1>
+    <div class="stats wide-stats">
+      <div><b>${mins}</b><span>min focused</span></div>
+      <div><b>${a.away.count}</b><span>times left</span></div>
+      <div><b>${focusStats(S.state.focus.log, now()).streak}</b><span>day streak</span></div>
+    </div>
+    ${a.saving ? `<div class="tl-saving">Saving your time-lapse…</div>` : tl ? playerCard(tl) + exportArea(tl.id) : TL.supported() ? `<p class="session-note">Turn on Time-lapse next time and Sarge turns this block into a 30 second video.</p>` : ""}
+    <div class="session-actions">
+      <button class="btn" data-act="focus-break">${BREAK_PRESET_MIN} min break</button>
+      <button class="btn primary" data-act="focus-close">Done</button>
+    </div>
+  </div>`;
+}
+
+function playerCard(tl) {
+  return `<div class="tl-player" style="aspect-ratio:${tl.w} / ${tl.h}">
+    <canvas data-player="${tl.id}"></canvas>
+    <button class="tl-play" aria-label="Play or pause">${svg(PLAY_ICON)}</button>
+  </div>`;
+}
+
+/* ----- export (Save / Share the video file) ----- */
+
+const EXPORTS = {}; // id -> { p } while working, { blob, url } when done, { error } on failure
+
+function exportArea(id) {
+  const x = EXPORTS[id];
+  if (!canExport()) return `<p class="muted center">This browser can't make video files. The time-lapse still plays here.</p>`;
+  if (!x) return `<div class="export" data-export="${id}"><button class="btn wide" data-act="tl-export" data-id="${id}">Make video file</button></div>`;
+  if (x.error) return `<div class="export" data-export="${id}"><p class="muted">${esc(x.error)}</p><button class="btn wide" data-act="tl-export" data-id="${id}">Try again</button></div>`;
+  if (!x.blob) return `<div class="export" data-export="${id}"><div class="progress"><i style="width:${Math.round(x.p * 100)}%"></i></div><p class="muted center">Making your video… keep Sarge open.</p></div>`;
+  const tl = tlById(id);
+  const ext = x.blob.type.includes("mp4") ? "mp4" : "webm";
+  const name = `sarge-${(tl?.subject || "focus").toLowerCase()}-${dayKey(tl?.createdAt || Date.now())}.${ext}`;
+  const file = new File([x.blob], name, { type: x.blob.type });
+  const share = navigator.canShare?.({ files: [file] });
+  return `<div class="export done" data-export="${id}">
+    ${share ? `<button class="btn primary wide" data-act="tl-share" data-id="${id}">Share video</button>` : ""}
+    <a class="btn wide" href="${x.url}" download="${name}">Save video</a>
+  </div>`;
+}
+
+function refreshExport(id) {
+  const el = $(`[data-export="${id}"]`);
+  if (el) el.outerHTML = exportArea(id);
+}
+
+async function runExport(id) {
+  const tl = tlById(id);
+  if (!tl) return;
+  EXPORTS[id] = { p: 0 };
+  refreshExport(id);
+  try {
+    const rec = await recFor(id);
+    let lastDraw = 0;
+    const blob = await exportVideo(rec, tl, tl.focusMin, (p) => {
+      EXPORTS[id].p = p;
+      if (performance.now() - lastDraw > 250) {
+        lastDraw = performance.now();
+        const bar = $(`[data-export="${id}"] .progress i`);
+        if (bar) bar.style.width = `${Math.round(p * 100)}%`;
+      }
+    });
+    EXPORTS[id] = { blob, url: URL.createObjectURL(blob) };
+  } catch (err) {
+    EXPORTS[id] = { error: err?.message || "Couldn't make the video." };
+  }
+  refreshExport(id);
+}
+
+async function shareExport(id) {
+  const x = EXPORTS[id];
+  const tl = tlById(id);
+  if (!x?.blob) return;
+  const ext = x.blob.type.includes("mp4") ? "mp4" : "webm";
+  const file = new File([x.blob], `sarge-${(tl?.subject || "focus").toLowerCase()}.${ext}`, { type: x.blob.type });
+  try {
+    await navigator.share({ files: [file], title: "Focused with Sarge", text: `${tl ? fmtMinutes(tl.focusMin) : "Time"} of ${tl?.subject || "focus"}, sped up.` });
+  } catch (err) {
+    if (err?.name !== "AbortError") toast("Couldn't open sharing. Use Save video instead.");
+  }
+}
+
+/* ----- player mounting ----- */
+
+let PLAYER = null; // { id, canvas, api }
+let REC = null; // { id, rec } last loaded frames, so replays don't hit IndexedDB again
+
+async function recFor(id) {
+  if (REC?.id === id) return REC.rec;
+  const rec = await loadFrames(id);
+  if (!rec) throw new Error("This time-lapse's frames are gone from this phone.");
+  REC = { id, rec };
+  return rec;
+}
+
+// After any render: bind a player to the visible <canvas data-player>, drop the old one.
+function mountPlayer() {
+  const canvas = $("canvas[data-player]");
+  if (PLAYER && (!canvas || PLAYER.canvas !== canvas)) {
+    PLAYER.api?.destroy();
+    PLAYER = null;
+  }
+  if (!canvas || PLAYER) return;
+  const id = canvas.dataset.player;
+  const tl = tlById(id);
+  PLAYER = { id, canvas, api: null };
+  recFor(id).then((rec) => {
+    if (PLAYER?.canvas !== canvas) return;
+    PLAYER.api = createPlayer(canvas, rec, tl);
+    PLAYER.api.play();
+  }).catch((err) => {
+    canvas.closest(".tl-player")?.classList.add("missing");
+    toast(err.message);
+  });
+}
+
+/* ----- recording ----- */
+
+// Stops the camera and stores the frames. Returns the new time-lapse id, or null.
+async function finishRecording(info) {
+  const rec = TL.stop();
+  keepAwake(needAwake());
+  if (rec.frames.length < 8) {
+    toast("Too short for a time-lapse. Nothing saved.");
+    return null;
+  }
+  const id = `tl-${Date.now().toString(36)}`;
+  try {
+    const thumb = await thumbnail(rec.frames[Math.floor(rec.frames.length / 2)]);
+    await saveFrames({ id, ...rec });
+    S.state.timelapses.unshift({ id, createdAt: now(), subject: info.subject, title: info.title, plannedMin: info.plannedMin || 0, focusMin: info.focusMin, interval: rec.interval, frames: rec.frames.length, w: rec.w, h: rec.h, thumb });
+    REC = { id, rec };
+    keepStorage();
+    save();
+    return id;
+  } catch {
+    toast("Not enough space on this phone to save the time-lapse.");
+    return null;
+  }
+}
+
+async function startCamera(owner, plannedMin, getElapsed) {
+  try {
+    await TL.start({ interval: frameInterval(plannedMin), owner, getElapsed });
+    return true;
+  } catch {
+    TL.stop();
+    toast("Camera is off, so no time-lapse this time. Check Settings › Safari › Camera.");
+    return false;
+  }
+}
+
+/* ----- focus actions ----- */
+
+async function focusStart() {
+  const st = S.state;
+  if (st.sessions.some((x) => x.status === "live")) return toast("A planned session is running. Finish that first.");
+  if (st.focus.active) return render();
+  unlockAudio();
+  const p = st.focus.prefs;
+  const a = {
+    id: `f-${Math.random().toString(36).slice(2, 9)}`,
+    subject: p.subject, plannedMin: p.min, startedAt: now(), accMs: 0, runningSince: now(),
+    phase: "focus", away: { count: 0, sec: 0, leftAt: null }, recording: false,
+  };
+  st.focus.active = a;
+  save();
+  render();
+  if (p.camera && TL.supported()) {
+    a.recording = await startCamera("focus", p.min, () => (st.focus.active ? focusElapsed(st.focus.active) : 0));
+    save();
+    render();
+  }
+  keepAwake(true);
+}
+
+function focusPause(on) {
+  const a = S.state.focus.active;
+  if (!a || a.phase !== "focus") return;
+  if (on && a.runningSince) {
+    a.accMs += now() - a.runningSince;
+    a.runningSince = null;
+    TL.owner === "focus" && TL.pause();
+  } else if (!on && !a.runningSince) {
+    a.runningSince = now();
+    TL.owner === "focus" && TL.resume();
+  }
+  save();
+  render();
+}
+
+function completeFocus(completed) {
+  const a = S.state.focus.active;
+  if (!a || a.phase !== "focus") return;
+  const t = now();
+  if (a.runningSince) a.accMs += t - a.runningSince;
+  a.runningSince = null;
+  a.phase = "done";
+  a.completed = completed;
+  a.focusMin = Math.max(0, Math.round(a.accMs / MIN));
+  if (a.focusMin >= 1) {
+    S.state.focus.log.push({ id: a.id, start: a.startedAt, end: t, focusMin: a.focusMin, subject: a.subject, sessionId: null, plannedMin: a.plannedMin, completed, away: a.away.count, awaySec: a.away.sec, timelapseId: null });
+  }
+  if (completed) chime();
+  if (TL.owner === "focus") {
+    a.saving = true;
+    finishRecording({ subject: a.subject, plannedMin: a.plannedMin, focusMin: a.focusMin }).then((id) => {
+      a.saving = false;
+      a.timelapseId = id;
+      const e = S.state.focus.log.find((x) => x.id === a.id);
+      if (e) e.timelapseId = id;
+      save();
+      if (S.state.focus.active === a) render();
+    });
+  }
+  keepAwake(needAwake());
+  save();
+}
+
+// Ends any focus block and camera without saving (used when the whole state is replaced).
+function stopFocusHard() {
+  if (TL.stream) TL.stop();
+  if (S.state?.focus) S.state.focus.active = null;
+  keepAwake(false);
+}
+
+/* ----- keep the screen on, chime, and log leaving the app ----- */
+
+let wake = null;
+const needAwake = () => Boolean(S.state?.focus?.active?.phase === "focus" || TL.active);
+async function keepAwake(on) {
+  try {
+    if (on && !wake && navigator.wakeLock) {
+      wake = await navigator.wakeLock.request("screen");
+      wake.addEventListener("release", () => (wake = null));
+    } else if (!on && wake) {
+      await wake.release();
+      wake = null;
+    }
+  } catch {
+    wake = null;
+  }
+}
+
+let audio = null;
+function unlockAudio() {
+  try {
+    audio ||= new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume();
+  } catch {
+    audio = null;
+  }
+}
+function chime() {
+  navigator.vibrate?.(200);
+  if (!audio) return;
+  const t = audio.currentTime;
+  [660, 880, 990].forEach((f, i) => {
+    const o = audio.createOscillator();
+    const g = audio.createGain();
+    o.type = "sine";
+    o.frequency.value = f;
+    const at = t + i * 0.16;
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.22, at + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.6);
+    o.connect(g).connect(audio.destination);
+    o.start(at);
+    o.stop(at + 0.65);
+  });
+}
+
+document.addEventListener("visibilitychange", () => {
+  const a = S.state?.focus?.active;
+  if (document.hidden) {
+    if (a?.phase === "focus" && a.runningSince) {
+      a.away.leftAt = Date.now();
+      save();
+    }
+    return;
+  }
+  if (a?.away?.leftAt) {
+    const sec = Math.round((Date.now() - a.away.leftAt) / 1000);
+    a.away.leftAt = null;
+    if (sec >= 3) {
+      a.away.count++;
+      a.away.sec += sec;
+      toast(`You left Sarge for ${countdown(sec * 1000)}. Logged.`);
+    }
+    save();
+    render();
+  }
+  if (needAwake()) keepAwake(true);
+});
 
 /* ---------- Plan ---------- */
 
@@ -377,7 +821,27 @@ function renderSheet() {
   if (sh.kind === "commit") return sheetWrap("Sign tomorrow's plan", commitSheet());
   if (sh.kind === "ladder") return sheetWrap(ladderTitle(sh.rung), ladderSheet(sh));
   if (sh.kind === "share") return sheetWrap("Share with your Squad", shareSheet());
+  if (sh.kind === "tl") return tlSheet(sh.id);
+  if (sh.kind === "focus-early") return sheetWrap("Sarge says finish it.", focusEarlySheet());
   return "";
+}
+
+function tlSheet(id) {
+  const tl = tlById(id);
+  if (!tl) return "";
+  const when = new Date(tl.createdAt);
+  return sheetWrap(`${tl.subject} time-lapse`, `${playerCard(tl)}
+    <p class="muted tl-info">${tl.focusMin ? fmtMinutes(tl.focusMin) : "Under a minute"} of focus · ${when.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} ${clock(tl.createdAt)} · ${videoSeconds(tl.frames)}s at ${speedLabel(tl.interval)}</p>
+    ${exportArea(id)}
+    <button class="btn ghost wide danger" data-act="tl-delete" data-id="${id}">Delete time-lapse</button>`);
+}
+
+function focusEarlySheet() {
+  const a = S.state.focus.active;
+  const left = a ? Math.max(1, Math.ceil((a.plannedMin * MIN - focusElapsed(a)) / MIN)) : 0;
+  return `<p class="big-copy">${left} minute${left === 1 ? "" : "s"} left. You picked ${a?.plannedMin} for a reason.</p>
+    <button class="btn primary wide" data-act="stay">Keep going</button>
+    <button class="btn ghost wide" data-act="focus-end-now">End it now</button>`;
 }
 
 function nameSheet() {
@@ -527,6 +991,7 @@ function bail(id) {
   if (!s) return;
   s.status = "quit";
   s.actualEnd = t;
+  if (TL.owner === s.id) TL.stop();
   if (s.actualStart == null) {
     s.slipMin = s.plannedMin;
     S.state.history.push({ plannedStart: s.start, slipMin: s.plannedMin, subject: s.subject, tag: S.reason || "Quit" });
@@ -542,6 +1007,7 @@ function bail(id) {
 }
 
 document.addEventListener("click", (e) => {
+  if (e.target.closest(".tl-player")) return togglePlayer(); // tap the video to play or pause
   const el = e.target.closest("[data-act],[data-tab],[data-sheet],[data-open]");
   if (!el) return;
   const { act, id } = el.dataset;
@@ -621,6 +1087,84 @@ document.addEventListener("click", (e) => {
     case "share":
       S.sheet = "share";
       return render();
+
+    /* focus + time-lapse */
+    case "pref-min":
+      st.focus.prefs.min = Number(el.dataset.min);
+      save();
+      return render();
+    case "pref-cam":
+      st.focus.prefs.camera = !st.focus.prefs.camera;
+      save();
+      return render();
+    case "focus-start":
+      return focusStart();
+    case "focus-pause":
+      return focusPause(true);
+    case "focus-resume":
+      return focusPause(false);
+    case "focus-finish": {
+      const a = st.focus.active;
+      if (a?.plannedMin && focusElapsed(a) < a.plannedMin * MIN - 30000) {
+        S.sheet = "focus-early";
+        return render();
+      }
+      completeFocus(!a?.plannedMin || focusElapsed(a) >= a.plannedMin * MIN - 30000);
+      return render();
+    }
+    case "focus-end-now":
+      S.sheet = null;
+      completeFocus(false);
+      return render();
+    case "focus-break":
+      st.focus.active = { ...st.focus.active, phase: "break", breakUntil: now() + BREAK_PRESET_MIN * MIN };
+      save();
+      return render();
+    case "focus-close":
+      st.focus.active = null;
+      save();
+      return render();
+    case "cam-flip":
+      return TL.flip().then(() => TL.attach($("[data-cam-slot]"))).catch(() => toast("Couldn't switch cameras."));
+    case "session-tl":
+      unlockAudio();
+      return startCamera(s.id, Math.max(1, Math.round((sessionEnd(s) - now()) / MIN)), () => now() - s.actualStart).then((ok) => {
+        if (ok) keepAwake(true);
+        render();
+      });
+    case "tl-open":
+      S.sheet = { kind: "tl", id };
+      return render();
+    case "tl-export":
+      return runExport(id);
+    case "tl-share":
+      return shareExport(id);
+    case "tl-delete": {
+      st.timelapses = st.timelapses.filter((x) => x.id !== id);
+      for (const f of st.focus.log) if (f.timelapseId === id) f.timelapseId = null;
+      if (EXPORTS[id]?.url) URL.revokeObjectURL(EXPORTS[id].url);
+      delete EXPORTS[id];
+      if (REC?.id === id) REC = null;
+      deleteFrames(id).catch(() => {});
+      S.sheet = null;
+      save();
+      render();
+      return toast("Time-lapse deleted.");
+    }
+  }
+});
+
+function togglePlayer() {
+  const api = PLAYER?.api;
+  if (!api) return;
+  if (api.playing) api.pause();
+  else api.play();
+}
+
+document.addEventListener("change", (e) => {
+  if (e.target.id === "focus-subject") {
+    S.state.focus.prefs.subject = e.target.value;
+    save();
   }
 });
 
@@ -689,6 +1233,19 @@ load();
 if (S.state?.mode === "demo" && S.state.clock && Date.now() - S.state.clock.real > 3 * 60 * MIN) startDemo();
 // A session that's running stays on screen after a reload or reopening the app.
 S.sessionOpen = S.state?.sessions.find((s) => s.status === "live")?.id || null;
+// A focus block survives a reload too, but the camera doesn't: its frames were only in memory.
+const fa0 = S.state?.focus?.active;
+if (fa0) {
+  if (fa0.recording) fa0.recording = false;
+  if (fa0.saving) fa0.saving = false;
+}
+// Clean up frames whose time-lapse was deleted or lost with an old save.
+if (S.state && "indexedDB" in window) {
+  allIds().then((ids) => {
+    const keep = new Set(S.state.timelapses.map((x) => x.id));
+    ids.filter((k) => !keep.has(k)).forEach((k) => deleteFrames(k).catch(() => {}));
+  }).catch(() => {});
+}
 render();
 setInterval(tick, 1000);
 tick();

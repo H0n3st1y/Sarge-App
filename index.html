@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'">
   <title>Sarge</title>
   <meta name="description" content="Other apps plan your day. Sarge makes sure you do it.">
   <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
@@ -20,6 +20,7 @@
 </head>
 <body>
   <div id="app"></div>
+  <div id="focus"></div>
   <div id="session"></div>
   <div id="sheet"></div>
   <div id="toast" role="status" aria-live="polite"></div>
