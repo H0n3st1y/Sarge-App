@@ -165,3 +165,30 @@ test("speed and length labels", () => {
   assert.equal(videoSeconds(900), 30);
   assert.equal(videoSeconds(857), 28.6);
 });
+
+/* ---------------- pairing + flex ---------------- */
+import { flexScore, PAIR_BONUS } from "../js/core.js";
+
+test("flex score counts paired minutes 1.5x and shows what solo time missed", () => {
+  const log = [
+    { start: atTime(now, 15, 0), focusMin: 50, subject: "Calc", partner: "Maya" },
+    { start: atTime(now, 16, 0), focusMin: 40, subject: "Bio" },
+    { start: atTime(addDays(now, -2), 16, 0), focusMin: 30, subject: "Chem", partner: "Ethan" },
+    { start: atTime(addDays(now, -10), 16, 0), focusMin: 500, subject: "Calc", partner: "Maya" }, // last week
+  ];
+  const f = flexScore(log, now);
+  assert.equal(PAIR_BONUS, 1.5);
+  assert.equal(f.pairedMin, 80);
+  assert.equal(f.soloMin, 40);
+  assert.equal(f.totalMin, 120);
+  assert.equal(f.score, 160); // 40 + 80 * 1.5
+  assert.equal(f.pairShare, 67);
+  assert.equal(f.missed, 20);
+  assert.deepEqual(f.partners, ["Maya", "Ethan"]);
+  assert.equal(flexScore([], now).score, 0);
+});
+
+test("demo has some paired focus to flex", () => {
+  const f = flexScore(demoState(now).focus.log, now);
+  assert.ok(f.pairedMin > 0 && f.soloMin > 0);
+});

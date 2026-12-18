@@ -3,6 +3,7 @@ import {
   MIN, ON_TIME_MIN, dayKey, atTime, addDays, clock, countdown, slipMinutes, isOnTime,
   updateFactor, honestMinutes, schedule, nextRung, isLockedDown, LOCKDOWN_MS, weeklyReport,
   FOCUS_PRESETS, BREAK_PRESET_MIN, fmtMinutes, focusStats, frameInterval, speedLabel, videoSeconds,
+  flexScore, PAIR_BONUS,
 } from "./core.js";
 import { demoState } from "./demo.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
@@ -13,7 +14,7 @@ const TAGS = ["YouTube", "Phone", "Friends", "Games", "Other"];
 const SUBJECT_ICON = { Calc: "∫", Bio: "B", Chem: "C", History: "H", English: "E", Spanish: "S", Physics: "P" };
 
 const S = { state: null, tab: "today", sheet: null, sessionOpen: null, hold: null };
-const newFocus = () => ({ log: [], active: null, prefs: { min: 50, subject: "Calc", camera: true } });
+const newFocus = () => ({ log: [], active: null, prefs: { min: 50, subject: "Calc", camera: true, partner: null } });
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -30,6 +31,7 @@ function load() {
       // Older saves (before the Focus tab) have no focus log or time-lapse list.
       S.state.focus ||= newFocus();
       S.state.timelapses ||= [];
+      if (S.state.squad) S.state.squad.posts ||= [];
     }
   } catch {
     S.state = null;
@@ -365,6 +367,7 @@ function focusView() {
         ${FOCUS_PRESETS.map((m) => `<button class="${p.min === m ? "on" : ""}" data-act="pref-min" data-min="${m}">${m}<small>min</small></button>`).join("")}
         <button class="${!p.min ? "on" : ""}" data-act="pref-min" data-min="0">Open<small>no limit</small></button>
       </div>
+      ${pairRow(p)}
       <button class="toggle-row" data-act="pref-cam" ${camOk ? "" : "disabled"} aria-pressed="${camOk && p.camera}">
         <span class="toggle-icon">${svg(CAM_ICON)}</span>
         <span class="toggle-text"><b>Time-lapse</b><span>${camOk
@@ -372,7 +375,7 @@ function focusView() {
           : "This browser can't use the camera."}</span></span>
         <span class="switch ${camOk && p.camera ? "on" : ""}"><i></i></span>
       </button>
-      <button class="btn primary big" data-act="focus-start">Start ${p.min ? `${p.min} min` : "open"} focus</button>
+      <button class="btn primary big" data-act="focus-start">Start ${p.min ? `${p.min} min` : "open"} focus${p.partner ? ` with ${esc(p.partner)}` : ""}</button>
     </section>
 
     <div class="tiles">
@@ -380,6 +383,7 @@ function focusView() {
       <div><b>${f.streak}<small> day${f.streak === 1 ? "" : "s"}</small></b><span>streak</span></div>
       <div><b>${fmtMinutes(f.weekMin)}</b><span>this week</span></div>
     </div>
+    ${flexStrip()}
     <section class="panel">
       <h2>Focus minutes by day</h2>
       <div class="bars">${f.days.map((d) => `<div class="bar"><span class="bar-val">${d.min ? (d.min >= 60 ? `${Math.round(d.min / 6) / 10}h` : d.min) : "·"}</span><i style="height:${d.min ? Math.max(4, (d.min / max) * 100) : 2}%" class="${d.min ? "good" : "none"}"></i><span>${d.label}</span></div>`).join("")}</div>
@@ -411,7 +415,7 @@ function focusScreen(a) {
   const paused = !a.runningSince;
   const big = a.plannedMin ? `<span data-f-left></span><small>left of ${a.plannedMin} min</small>` : `<span data-f-elapsed></span><small>focused so far</small>`;
   return `<div class="session focusing ${paused ? "paused" : ""}">
-    <p class="eyebrow">Focus · ${esc(a.subject)}</p>
+    <p class="eyebrow">Focus · ${esc(a.subject)}${a.partner ? ` · with ${esc(a.partner)}` : ""}</p>
     ${a.recording && TL.owner === "focus" ? `${camCard()}<div class="cam-timer">${big}</div>`
       : `<div class="ring" ${a.plannedMin ? "data-f-ring" : ""} style="--p:${a.plannedMin ? 0 : 1}"><div class="ring-inner">${big}</div></div>`}
     ${paused ? `<p class="pill warn">Paused</p>` : ""}
@@ -429,12 +433,15 @@ function focusDone(a) {
   return `<div class="session focus-done">
     <p class="eyebrow">${a.completed ? "Focus complete" : "Ended early"} · ${esc(a.subject)}</p>
     <h1>${mins ? fmtMinutes(mins) : "Under a minute"} of ${esc(a.subject)}</h1>
+    ${a.partner ? `<p class="pair-line"><span class="duo"><span class="avatar">${esc(S.state.profile.name.charAt(0))}</span><span class="avatar">${esc(a.partner.charAt(0))}</span></span>Paired with ${esc(a.partner)} · <b>+${Math.round(mins * (PAIR_BONUS - 1))} flex</b></p>`
+      : mins && S.state.squad ? `<p class="pair-nudge">Pair next time. This block would have scored <b>+${Math.round(mins * (PAIR_BONUS - 1))}</b> more flex.</p>` : ""}
     <div class="stats wide-stats">
       <div><b>${mins}</b><span>min focused</span></div>
       <div><b>${a.away.count}</b><span>times left</span></div>
       <div><b>${focusStats(S.state.focus.log, now()).streak}</b><span>day streak</span></div>
     </div>
     ${a.saving ? `<div class="tl-saving">Saving your time-lapse…</div>` : tl ? playerCard(tl) + exportArea(tl.id) : TL.supported() ? `<p class="session-note">Turn on Time-lapse next time and Sarge turns this block into a 30 second video.</p>` : ""}
+    ${S.state.squad && mins ? `<button class="btn wide post-btn" data-act="post-open" data-type="${a.partner ? "paired" : "flex"}">${svg(POST_ICON)} ${a.partner ? `Post that you paired with ${esc(a.partner)}` : "Flex it to your Squad"}</button>` : ""}
     <div class="session-actions">
       <button class="btn" data-act="focus-break">${BREAK_PRESET_MIN} min break</button>
       <button class="btn primary" data-act="focus-close">Done</button>
@@ -592,7 +599,7 @@ async function focusStart() {
   const a = {
     id: `f-${Math.random().toString(36).slice(2, 9)}`,
     subject: p.subject, plannedMin: p.min, startedAt: now(), accMs: 0, runningSince: now(),
-    phase: "focus", away: { count: 0, sec: 0, leftAt: null }, recording: false,
+    phase: "focus", away: { count: 0, sec: 0, leftAt: null }, recording: false, partner: p.partner || null,
   };
   st.focus.active = a;
   save();
@@ -630,7 +637,7 @@ function completeFocus(completed) {
   a.completed = completed;
   a.focusMin = Math.max(0, Math.round(a.accMs / MIN));
   if (a.focusMin >= 1) {
-    S.state.focus.log.push({ id: a.id, start: a.startedAt, end: t, focusMin: a.focusMin, subject: a.subject, sessionId: null, plannedMin: a.plannedMin, completed, away: a.away.count, awaySec: a.away.sec, timelapseId: null });
+    S.state.focus.log.push({ id: a.id, start: a.startedAt, end: t, focusMin: a.focusMin, subject: a.subject, sessionId: null, plannedMin: a.plannedMin, completed, away: a.away.count, awaySec: a.away.sec, timelapseId: null, partner: a.partner || null });
   }
   if (completed) chime();
   if (TL.owner === "focus") {
@@ -786,18 +793,141 @@ function reportView() {
 
 /* ---------- Squad ---------- */
 
+/* ---------- Pairing + flex posts ---------- */
+
+const POST_ICON = '<path d="M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/>';
+const POST_LABEL = { flex: "Flex", pairup: "Pair up", paired: "Paired" };
+
+function ago(at) {
+  const m = Math.max(0, Math.round((now() - at) / MIN));
+  if (m < 1) return "now";
+  if (m < 60) return `${m}m`;
+  if (m < 24 * 60) return `${Math.round(m / 60)}h`;
+  return new Date(at).toLocaleDateString("en-US", { weekday: "short" });
+}
+const n0 = (x) => Math.round(x).toLocaleString("en-US");
+
+// Focus setup: who are you pairing with? Solo is allowed, but the nudge shows what it costs.
+function pairRow(p) {
+  const sq = S.state.squad;
+  if (!sq) return "";
+  const mates = sq.members.filter((m) => !m.you);
+  const bonus = p.min ? Math.round(p.min * (PAIR_BONUS - 1)) : null;
+  return `<div class="pair-pick">
+    <div class="pair-head"><b>Pair up</b><span>${p.partner ? `Paired minutes count ${PAIR_BONUS}x on your Flex score.` : bonus ? `Going solo. Pair up for +${bonus} flex on this block.` : `Paired minutes count ${PAIR_BONUS}x on your Flex score.`}</span></div>
+    <div class="chips left">
+      <button class="chip ${!p.partner ? "on" : ""}" data-act="pref-partner" data-name="">Solo</button>
+      ${mates.map((m) => `<button class="chip ${p.partner === m.name ? "on" : ""}" data-act="pref-partner" data-name="${esc(m.name)}"><span class="avatar mini">${esc(m.name.charAt(0))}</span>${esc(m.name)}</button>`).join("")}
+    </div>
+  </div>`;
+}
+
+// Focus tab: this week's Flex score with the solo vs paired split.
+function flexStrip() {
+  const fx = flexScore(S.state.focus.log, now());
+  if (!fx.totalMin) return "";
+  return `<section class="flex-card">
+    <div class="flex-top">
+      <div><span class="eyebrow">Flex score · this week</span><div class="flex-num">${n0(fx.score)}</div></div>
+      ${S.state.squad ? `<button class="btn small" data-act="post-open" data-type="flex">${svg(POST_ICON)} Flex it</button>` : ""}
+    </div>
+    <div class="split"><i style="width:${fx.pairShare}%"></i></div>
+    <div class="split-legend"><span><b class="dot paired"></b>${fmtMinutes(fx.pairedMin)} paired</span><span><b class="dot solo"></b>${fmtMinutes(fx.soloMin)} solo</span></div>
+    ${fx.missed ? `<p class="flex-nudge">Your solo time left <b>+${n0(fx.missed)}</b> flex on the table. Paired minutes count ${PAIR_BONUS}x.</p>` : `<p class="flex-nudge">Every minute paired this week. That's the move.</p>`}
+  </section>`;
+}
+
+function postCard(post, preview = false) {
+  const you = post.who === S.state.profile.name;
+  const d = post.data;
+  let body = "";
+  if (post.type === "flex") {
+    const share = d.weekMin ? Math.round((d.pairedMin / d.weekMin) * 100) : 0;
+    body = `<div class="post-flex"><div class="flex-num">${n0(d.score)}<small>flex</small></div>
+      <div class="split"><i style="width:${share}%"></i></div>
+      <p>${fmtMinutes(d.weekMin)} focused this week · <b>${fmtMinutes(d.pairedMin)} paired</b>${d.streak ? ` · ${d.streak}-day streak` : ""}</p></div>`;
+  } else if (post.type === "pairup") {
+    body = `<div class="post-pairup"><p class="post-big">Who's in? ${esc(d.subject)}, ${d.min} min.</p>
+      <p>${clock(d.startAt)}${dayKey(d.startAt) !== today() ? ` ${new Date(d.startAt).toLocaleDateString("en-US", { weekday: "short" })}` : ""} · counts ${PAIR_BONUS}x for both of you</p>
+      ${!you && !preview ? `<button class="btn primary small" data-act="pair-join" data-id="${post.id}">Pair with ${esc(post.who)}</button>` : ""}</div>`;
+  } else {
+    body = `<div class="post-paired"><span class="duo big"><span class="avatar">${esc(post.who.charAt(0))}</span><span class="avatar">${esc(d.partner.charAt(0))}</span></span>
+      <div><p class="post-big">${esc(post.who)} + ${esc(d.partner)}</p><p>${d.min} min of ${esc(d.subject)} together · <b>+${Math.round(d.min * (PAIR_BONUS - 1))} flex each</b></p></div></div>`;
+  }
+  return `<article class="post ${post.type} ${preview ? "preview" : ""}">
+    <header><span class="avatar ${you ? "me" : ""}">${esc(post.who.charAt(0))}</span><b>${esc(post.who)}${you ? " (you)" : ""}</b><span class="pill ${post.type === "flex" ? "live" : post.type === "pairup" ? "warn" : "good"}">${POST_LABEL[post.type]}</span><time>${preview ? "preview" : ago(post.at)}</time></header>
+    ${body}
+  </article>`;
+}
+
+// Builds the post you'd send right now, for the composer preview and for posting.
+function draftPost(type) {
+  const t = now();
+  const name = S.state.profile.name;
+  const d = S.draft || {};
+  if (type === "flex") {
+    const fx = flexScore(S.state.focus.log, t);
+    return { type, who: name, at: t, data: { weekMin: fx.totalMin, pairedMin: fx.pairedMin, score: fx.score, streak: focusStats(S.state.focus.log, t).streak } };
+  }
+  if (type === "paired") {
+    const last = [...S.state.focus.log].reverse().find((f) => f.partner);
+    return last ? { type, who: name, at: t, data: { partner: last.partner, subject: last.subject, min: last.focusMin } } : null;
+  }
+  return { type, who: name, at: t, data: { subject: d.subject || S.state.focus.prefs.subject, startAt: d.startAt || roundToHalfHour(t + 30 * MIN), min: d.min || 50 } };
+}
+const roundToHalfHour = (ms) => Math.ceil(ms / (30 * MIN)) * 30 * MIN;
+
+function postSheet() {
+  const type = S.postType || "flex";
+  const hasPaired = S.state.focus.log.some((f) => f.partner);
+  const post = draftPost(type);
+  const t = now();
+  const d = S.draft || {};
+  const subjects = [...new Set(["Calc", "Bio", "Chem", "History", "English", "Spanish", "Physics", ...S.state.tasks.map((k) => k.subject)])];
+  const times = Array.from({ length: 8 }, (_, i) => roundToHalfHour(t + 30 * MIN) + i * 30 * MIN);
+  return `<div class="seg three" role="group" aria-label="Post type">
+      <button class="${type === "flex" ? "on" : ""}" data-act="post-type" data-type="flex">Flex<small>your hours</small></button>
+      <button class="${type === "pairup" ? "on" : ""}" data-act="post-type" data-type="pairup">Pair up<small>find a partner</small></button>
+      <button class="${type === "paired" ? "on" : ""}" data-act="post-type" data-type="paired" ${hasPaired ? "" : "disabled"}>Paired<small>${hasPaired ? "we did it" : "pair first"}</small></button>
+    </div>
+    ${type === "pairup" ? `<div class="two">
+      <label class="field">Subject<select id="pair-subject">${subjects.map((x) => `<option ${x === (d.subject || S.state.focus.prefs.subject) ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+      <label class="field">When<select id="pair-time">${times.map((x) => `<option value="${x}" ${x === post.data.startAt ? "selected" : ""}>${clock(x)}</option>`).join("")}</select></label>
+    </div>
+    <div class="chips left pair-len">${FOCUS_PRESETS.map((m) => `<button class="chip ${post.data.min === m ? "on" : ""}" data-act="pair-len" data-min="${m}">${m} min</button>`).join("")}</div>` : ""}
+    ${post ? postCard(post, true) : `<p class="muted">Pair up for a block first, then post it here.</p>`}
+    ${type === "flex" && post.data.pairedMin < post.data.weekMin ? `<p class="muted">Paired minutes count ${PAIR_BONUS}x. Post a Pair up to raise your next flex.</p>` : ""}
+    <p class="muted">${S.state.squad?.sample ? "Sample squad: your post shows in the feed here, but nothing is sent." : "Posts need accounts, coming after the pilot."}</p>
+    <button class="btn primary wide" data-act="post-send" ${post ? "" : "disabled"}>Post to Squad</button>`;
+}
+
 function squadView() {
   const sq = S.state.squad;
   if (!sq) {
     return `<p class="eyebrow">Squad</p><h1>Squad</h1>
-      <div class="empty"><p>Squads let friends see your slips and compete on start gap. They need accounts, which come after the pilot.</p></div>`;
+      ${flexStrip()}
+      <div class="empty"><p>Squads let friends see your slips, pair up for focus blocks, and flex their hours. They need accounts, which come after the pilot.</p></div>`;
   }
-  const me = weeklyReport(S.state.history, now()).avgStartGap;
+  const t = now();
+  const me = weeklyReport(S.state.history, t).avgStartGap;
+  const fx = flexScore(S.state.focus.log, t);
   const members = sq.members.map((m) => (m.you ? { ...m, avgGap: me } : m)).sort((a, b) => a.avgGap - b.avgGap);
+  const flexBoard = sq.members.map((m) => (m.you ? { ...m, flex: fx.score, pairedMin: fx.pairedMin } : m)).sort((a, b) => (b.flex || 0) - (a.flex || 0));
+  const posts = [...(sq.posts || [])].sort((a, b) => b.at - a.at);
   return `
     <p class="eyebrow">Squad</p>
     <h1>Your Squad</h1>
     <div class="sample-note">Sample squad for the demo. Real squads need accounts, coming after the pilot. Nothing here is sent anywhere.</div>
+    <div class="post-actions">
+      <button class="btn primary" data-act="post-open" data-type="pairup">${svg('<circle cx="9" cy="8" r="3.5"/><circle cx="16.5" cy="9" r="2.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 3v4M17 5h4"/>')} Pair up</button>
+      <button class="btn" data-act="post-open" data-type="flex">${svg(POST_ICON)} Flex</button>
+    </div>
+    ${posts.length ? `<div class="posts">${posts.map((x) => postCard(x)).join("")}</div>` : ""}
+    <section class="panel">
+      <h2>Flex score this week</h2>
+      <p class="muted board-note">Paired minutes count ${PAIR_BONUS}x. Pair more, flex more.</p>
+      <ol class="board">${flexBoard.map((m, i) => `<li class="${m.you ? "you" : ""}"><span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span><span class="who">${esc(m.name)}${m.you ? " (you)" : ""}</span><span class="streak">${fmtMinutes(m.pairedMin || 0)} paired</span><b>${n0(m.flex || 0)}</b></li>`).join("")}</ol>
+    </section>
     <section class="panel">
       <h2>Lowest start gap this week</h2>
       <ol class="board">${members.map((m, i) => `<li class="${m.you ? "you" : ""}"><span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span><span class="who">${esc(m.name)}${m.you ? " (you)" : ""}</span><span class="streak">${m.streak ? `${m.streak}-day streak` : ""}</span><b>${m.avgGap} min</b></li>`).join("")}</ol>
@@ -822,6 +952,7 @@ function renderSheet() {
   if (sh.kind === "ladder") return sheetWrap(ladderTitle(sh.rung), ladderSheet(sh));
   if (sh.kind === "share") return sheetWrap("Share with your Squad", shareSheet());
   if (sh.kind === "tl") return tlSheet(sh.id);
+  if (sh.kind === "post") return sheetWrap("Post to your Squad", postSheet());
   if (sh.kind === "focus-early") return sheetWrap("Sarge says finish it.", focusEarlySheet());
   return "";
 }
@@ -1093,6 +1224,44 @@ document.addEventListener("click", (e) => {
       st.focus.prefs.min = Number(el.dataset.min);
       save();
       return render();
+    case "pref-partner":
+      st.focus.prefs.partner = el.dataset.name || null;
+      save();
+      return render();
+    case "post-open":
+      S.postType = el.dataset.type || "flex";
+      S.draft = {};
+      S.sheet = "post";
+      return render();
+    case "post-type":
+      S.postType = el.dataset.type;
+      return render();
+    case "pair-len":
+      S.draft = { ...S.draft, min: Number(el.dataset.min) };
+      return render();
+    case "post-send": {
+      const post = draftPost(S.postType || "flex");
+      if (!post || !st.squad) return;
+      st.squad.posts ||= [];
+      st.squad.posts.unshift({ id: `p-${Math.random().toString(36).slice(2, 9)}`, ...post });
+      if (st.focus.active?.phase === "done") st.focus.active = null; // posting from the done screen wraps it up
+      S.sheet = null;
+      S.tab = "squad";
+      save();
+      render();
+      window.scrollTo(0, 0);
+      return toast(st.squad.sample ? "Posted to your sample squad. Nothing is sent." : "Posted.");
+    }
+    case "pair-join": {
+      const post = st.squad?.posts.find((x) => x.id === id);
+      if (!post) return;
+      Object.assign(st.focus.prefs, { partner: post.who, subject: post.data.subject, min: post.data.min });
+      S.tab = "focus";
+      save();
+      render();
+      window.scrollTo(0, 0);
+      return toast(`Paired with ${post.who}. Start when you're both ready.`);
+    }
     case "pref-cam":
       st.focus.prefs.camera = !st.focus.prefs.camera;
       save();
@@ -1162,6 +1331,10 @@ function togglePlayer() {
 }
 
 document.addEventListener("change", (e) => {
+  if (e.target.id === "pair-subject" || e.target.id === "pair-time") {
+    S.draft = { ...S.draft, subject: $("#pair-subject").value, startAt: Number($("#pair-time").value) };
+    return render();
+  }
   if (e.target.id === "focus-subject") {
     S.state.focus.prefs.subject = e.target.value;
     save();

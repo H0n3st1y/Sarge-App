@@ -215,3 +215,28 @@ export function thinFrames(frames, times, interval) {
 
 export const speedLabel = (intervalSec, fps = TL_FPS) => `${Math.round(intervalSec * fps)}x`;
 export const videoSeconds = (frameCount, fps = TL_FPS) => Math.round((frameCount / fps) * 10) / 10;
+
+/* ---------------- pairing + flex posts ---------------- */
+
+// Paired focus (you and a Squad member on the same block) counts 1.5x on the Flex score.
+// Hours stay honest: the score is labeled as a score, and real minutes are always shown next to it.
+export const PAIR_BONUS = 1.5;
+export const POST_TYPES = ["flex", "pairup", "paired"];
+
+export function flexScore(log, now) {
+  const since = atTime(addDays(now, -6), 0);
+  const week = log.filter((f) => f.start >= since && f.start <= now);
+  const pairedMin = week.filter((f) => f.partner).reduce((s, f) => s + (f.focusMin || 0), 0);
+  const soloMin = week.filter((f) => !f.partner).reduce((s, f) => s + (f.focusMin || 0), 0);
+  const total = pairedMin + soloMin;
+  return {
+    soloMin,
+    pairedMin,
+    totalMin: total,
+    score: Math.round(soloMin + pairedMin * PAIR_BONUS),
+    pairShare: total ? Math.round((pairedMin / total) * 100) : 0,
+    // What the score would be if the solo time had been paired: the nudge to pair more.
+    missed: Math.round(soloMin * (PAIR_BONUS - 1)),
+    partners: [...new Set(week.filter((f) => f.partner).map((f) => f.partner))],
+  };
+}

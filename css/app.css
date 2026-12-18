@@ -263,6 +263,60 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .btn.danger { color: var(--red); }
 .offscreen { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: 0.01; pointer-events: none; z-index: -1; }
 
+/* Pairing + flex posts */
+.pair-pick { display: grid; gap: 8px; }
+.pair-head { display: grid; }
+.pair-head span { font-size: 13px; color: var(--muted); }
+.chips.left { justify-content: flex-start; }
+.chip .avatar.mini, .avatar.mini { width: 22px; height: 22px; font-size: 11px; margin: -2px 6px -2px -6px; display: inline-grid; vertical-align: middle; }
+.chip.on .avatar.mini { background: var(--on-green); color: var(--green); }
+.btn.small { min-height: 40px; padding: 8px 14px; font-size: 14px; border-radius: 12px; }
+.btn.small svg { width: 18px; height: 18px; }
+.flex-card { margin-top: 12px; padding: 16px; border-radius: 20px; background: var(--card); display: grid; gap: 10px; }
+.flex-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+.flex-top .eyebrow { margin: 0; }
+.flex-num { font: 800 40px/1 var(--round); letter-spacing: -1px; font-variant-numeric: tabular-nums; color: var(--green); }
+.flex-num small { font-size: 15px; letter-spacing: 0; margin-left: 6px; color: var(--muted); font-weight: 600; }
+.split { height: 10px; border-radius: 5px; background: var(--green-3); overflow: hidden; }
+.split i { display: block; height: 100%; background: var(--green); border-radius: 5px; }
+.split-legend { display: flex; gap: 16px; font-size: 13px; color: var(--muted); }
+.split-legend span { display: flex; align-items: center; gap: 6px; }
+.dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.dot.paired { background: var(--green); }
+.dot.solo { background: var(--green-3); }
+.flex-nudge { font-size: 14px; color: var(--muted); }
+.flex-nudge b, .pair-nudge b { color: var(--green); }
+.post-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 14px 0 4px; }
+.post-actions svg { width: 20px; height: 20px; }
+.posts { display: grid; gap: 10px; margin-top: 10px; }
+.post { background: var(--card); border-radius: 20px; padding: 14px 16px; display: grid; gap: 10px; text-align: left; }
+.post.preview { border: 1px dashed var(--green-3); background: var(--bg); margin: 6px 0 8px; }
+.post header { display: flex; align-items: center; gap: 8px; }
+.post header b { flex: 1; font-size: 15px; }
+.post header time { font-size: 12px; color: var(--muted); }
+.post header .avatar { width: 30px; height: 30px; font-size: 13px; }
+.avatar.me { background: var(--green); color: var(--on-green); }
+.post p { font-size: 14px; color: var(--muted); }
+.post p b { color: var(--text); }
+.post-big { font-size: 18px !important; font-weight: 700; color: var(--text) !important; }
+.post-flex { display: grid; gap: 8px; }
+.post-pairup { display: grid; gap: 6px; justify-items: start; }
+.post-pairup .btn { margin-top: 4px; }
+.post-paired { display: flex; align-items: center; gap: 12px; }
+.duo { display: inline-flex; vertical-align: middle; margin-right: 8px; }
+.duo .avatar { width: 28px; height: 28px; font-size: 12px; border: 2px solid var(--bg); }
+.duo .avatar + .avatar { margin-left: -9px; background: var(--green); color: var(--on-green); }
+.duo.big .avatar { width: 40px; height: 40px; font-size: 16px; border-color: var(--card); }
+.pair-line { font-size: 15px; color: var(--muted); display: flex; align-items: center; }
+.pair-line b { color: var(--green); margin-left: 4px; }
+.pair-nudge { font-size: 14px; color: var(--muted); background: var(--soft); border-radius: 12px; padding: 8px 12px; }
+.post-btn svg { width: 20px; height: 20px; color: var(--green); }
+.seg.three { grid-template-columns: repeat(3, 1fr); margin-bottom: 12px; }
+.seg.three button { font-size: 16px; font-family: var(--font); }
+.seg button:disabled { opacity: 0.45; }
+.board-note { margin: -6px 0 6px; font-size: 13px; }
+.pair-len { margin: -4px 0 6px; }
+
 /* Sheets */
 .scrim { position: fixed; inset: 0; z-index: 30; background: #0008; animation: fade 0.2s; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 90vh; max-height: 90dvh; overflow-y: auto; background: var(--bg); border-radius: 24px 24px 0 0; padding: 8px 20px calc(var(--bottom) + 20px); animation: up 0.25s ease-out; max-width: 560px; margin: 0 auto; }
