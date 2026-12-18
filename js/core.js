@@ -149,3 +149,94 @@ export function weeklyReport(history, now) {
     days,
   };
 }
+
+/* ---------------- focus timer ---------------- */
+
+export const FOCUS_PRESETS = [25, 50, 90];
+export const BREAK_PRESET_MIN = 10;
+
+// "1h 25m", "45m", "0m".
+export function fmtMinutes(min) {
+  const m = Math.max(0, Math.round(min || 0));
+  const h = Math.floor(m / 60);
+  return h ? `${h}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`;
+}
+
+// Focus stats from the focus log ({ start, focusMin, subject }).
+// Streak: days in a row with any focus, counting back from today
+// (or from yesterday if nothing is logged yet today, so the streak isn't "broken" at breakfast).
+export function focusStats(log, now) {
+  const byDay = {};
+  for (const f of log) byDay[dayKey(f.start)] = (byDay[dayKey(f.start)] || 0) + (f.focusMin || 0);
+  const days = [];
+  for (let d = 6; d >= 0; d--) {
+    const day = addDays(now, -d);
+    days.push({ key: dayKey(day), label: new Date(day).toLocaleDateString("en-US", { weekday: "short" }), min: byDay[dayKey(day)] || 0 });
+  }
+  const todayMin = byDay[dayKey(now)] || 0;
+  let streak = 0;
+  for (let d = todayMin > 0 ? 0 : 1; d < 400 && byDay[dayKey(addDays(now, -d))] > 0; d++) streak++;
+  const since = atTime(addDays(now, -6), 0);
+  const week = log.filter((f) => f.start >= since && f.start <= now);
+  const subj = {};
+  for (const f of week) subj[f.subject || "Other"] = (subj[f.subject || "Other"] || 0) + (f.focusMin || 0);
+  return {
+    todayMin,
+    weekMin: days.reduce((s, d) => s + d.min, 0),
+    blocks: week.length,
+    streak,
+    days,
+    bySubject: Object.entries(subj).sort((a, b) => b[1] - a[1]).map(([subject, min]) => ({ subject, min })),
+  };
+}
+
+/* ---------------- time-lapse ---------------- */
+
+export const TL_FPS = 30;
+export const TL_MAX_FRAMES = 900; // 30 seconds of video at 30 fps
+
+// Seconds between camera frames, so a block of plannedMin fills about maxFrames frames.
+// Open-ended blocks (no plan) start at 1 frame a second and get thinned as they grow.
+export function frameInterval(plannedMin, maxFrames = TL_MAX_FRAMES) {
+  if (!(plannedMin > 0)) return 1;
+  const sec = (plannedMin * 60) / maxFrames;
+  return Math.min(30, Math.max(1, Math.round(sec * 2) / 2));
+}
+
+// When a recording hits the frame cap: keep every other frame and capture half as often.
+// The video stays 15 to 30 seconds long however long you study.
+export function thinFrames(frames, times, interval) {
+  return {
+    frames: frames.filter((_, i) => i % 2 === 0),
+    times: times.filter((_, i) => i % 2 === 0),
+    interval: interval * 2,
+  };
+}
+
+export const speedLabel = (intervalSec, fps = TL_FPS) => `${Math.round(intervalSec * fps)}x`;
+export const videoSeconds = (frameCount, fps = TL_FPS) => Math.round((frameCount / fps) * 10) / 10;
+
+/* ---------------- pairing + flex posts ---------------- */
+
+// Paired focus (you and a Squad member on the same block) counts 1.5x on the Flex score.
+// Hours stay honest: the score is labeled as a score, and real minutes are always shown next to it.
+export const PAIR_BONUS = 1.5;
+export const POST_TYPES = ["flex", "pairup", "paired"];
+
+export function flexScore(log, now) {
+  const since = atTime(addDays(now, -6), 0);
+  const week = log.filter((f) => f.start >= since && f.start <= now);
+  const pairedMin = week.filter((f) => f.partner).reduce((s, f) => s + (f.focusMin || 0), 0);
+  const soloMin = week.filter((f) => !f.partner).reduce((s, f) => s + (f.focusMin || 0), 0);
+  const total = pairedMin + soloMin;
+  return {
+    soloMin,
+    pairedMin,
+    totalMin: total,
+    score: Math.round(soloMin + pairedMin * PAIR_BONUS),
+    pairShare: total ? Math.round((pairedMin / total) * 100) : 0,
+    // What the score would be if the solo time had been paired: the nudge to pair more.
+    missed: Math.round(soloMin * (PAIR_BONUS - 1)),
+    partners: [...new Set(week.filter((f) => f.partner).map((f) => f.partner))],
+  };
+}

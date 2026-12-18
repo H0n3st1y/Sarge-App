@@ -18,14 +18,24 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 | Escalation Ladder | Quitting climbs: a nudge, then friction (pick a reason, hold 5 seconds), then a Squad alert, then a 24-hour lockdown on quitting. |
 | Slip Report | Weekly average start gap, on-time rate, minutes lost, start gap by day, top distractions. |
 | Squad | Sample data in this version, clearly labeled. Real squads need accounts. |
+| Focus Timer | Its own tab. Pick a subject and 25, 50, 90 minutes or open-ended. Pause, resume, and a 10 minute break with a chime. Ending a timed block early gets a nudge. Leaving Sarge mid-block is logged ("Left Sarge 2 times · 3:10 away"). Planned sessions count toward focus time too. |
+| Focus stats | Minutes today, day streak, minutes this week, a 7-day bar chart, and where the time went by subject. |
+| Time-lapse | Prop the phone up and Sarge films your desk with the camera, one frame every few seconds. It sizes the gap so any block becomes a 15 to 30 second video (50 min = a frame every 3.5 s, about 105x). Open-ended blocks start at 1 frame a second and thin out as they grow. Works in free focus blocks and in planned sessions ("Record a time-lapse" after you check in). |
+| Pair up | In the Focus setup, pick a Squad member to pair with (or go Solo). Paired minutes count 1.5x on your **Flex score**. Going solo shows what it costs ("Pair up for +25 flex on this block"), and the Focus tab shows how much flex your solo time left on the table. |
+| Squad posts | Three post types in the Squad feed. **Flex**: your score, hours this week and how many were paired. **Pair up**: "Who's in? Bio, 25 min, 7:30 PM". Squadmates tap "Pair with Jordan" and their Focus setup fills in. **Paired**: "Jordan + Ethan, 50 min of Spanish together, +25 flex each". The Squad tab also ranks everyone by Flex score. |
+| Time-lapse video | Plays back in the app with Sarge's timer, logo and progress rail burned in, plus a closing card ("50 min · Calc · focused with Sarge"). "Make video file" exports an MP4 (WebM on browsers without MP4) to share or save. Quitting a session throws its time-lapse away: you only keep the ones you earned. |
 
 ### Honest limits (say these if a judge asks "what's built today?")
 
 - It's an offline web app installed to the iPhone Home Screen, not an App Store app.
 - The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.
-- The Squad is sample data. Nothing is sent anywhere.
+- The Squad is sample data. Nothing is sent anywhere. Posts and pairing work on the phone against the sample squad, so you can show the flow, but a real partner needs accounts. Pairing is on the honor system for now: Sarge can't yet check that your partner was actually studying.
 - Sessions start while Sarge is open. Background reminders need the native app.
 - Scheduling is rule-based and runs on the phone (no internet needed). An AI planner can come later.
+- Time-lapses need the camera, so they need HTTPS (GitHub Pages is fine) and camera permission. iPhone stops the camera when the screen locks or you switch apps, so Sarge keeps the screen awake while recording (iOS 16.4 or newer) and skips frames while you're away.
+- Frames stay in memory until the block ends. Closing Sarge mid-block keeps the timer but loses that block's time-lapse.
+- Making a video file runs in real time: a 30 second time-lapse takes about 30 seconds. Keep Sarge open while it works.
+- Time-lapses are saved on the phone only (roughly 20 to 40 MB each, depending on the scene). Delete old ones from the Focus tab.
 
 ## Demo for the pitch
 
