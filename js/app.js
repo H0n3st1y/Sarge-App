@@ -2,14 +2,17 @@
 import {
   MIN, ON_TIME_MIN, dayKey, atTime, addDays, clock, countdown, slipMinutes, isOnTime,
   updateFactor, honestMinutes, schedule, nextRung, isLockedDown, LOCKDOWN_MS, weeklyReport,
+  leaveSession, returnToSession, awayMs, focusEnd, focusStats, awayByTag, lapseInterval, lapseFps, LAPSE_MAX_FRAMES,
 } from "./core.js";
 import { demoState } from "./demo.js";
+import * as Lapse from "./lapse.js";
 
 const KEY = "sarge.v1";
 const TAGS = ["YouTube", "Phone", "Friends", "Games", "Other"];
 const SUBJECT_ICON = { Calc: "∫", Bio: "B", Chem: "C", History: "H", English: "E", Spanish: "S", Physics: "P" };
 
-const S = { state: null, tab: "today", sheet: null, sessionOpen: null, hold: null };
+const S = { state: null, tab: "today", sheet: null, sessionOpen: null, hold: null, stopPlayer: null };
+const MAX_LAPSES = 12; // older time-lapses are deleted so the phone doesn't fill up
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
@@ -22,6 +25,10 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) S.state = JSON.parse(raw);
+    if (S.state) {
+      S.state.lapses ||= [];
+      S.state.settings ||= { timelapse: false };
+    }
   } catch {
     S.state = null;
   }
@@ -39,8 +46,11 @@ function startDemo() {
   const day = new Date();
   day.setDate(day.getDate() + (2 - day.getDay()));
   const target = atTime(day.getTime(), 17, 55);
+  Lapse.stopRecording();
+  const oldLapses = S.state?.lapses || [];
   S.state = demoState(target);
   S.state.clock = { real: Date.now(), demo: target };
+  S.state.lapses = oldLapses; // time-lapses are real recordings: keep them across demo restarts
   S.tab = "today";
   S.sheet = null;
   S.sessionOpen = null;
@@ -53,6 +63,7 @@ function startReal(name) {
     window: { startH: 15, startM: 30, endH: 22, endM: 0 },
     tasks: [], sessions: [], history: [], factors: {}, commitment: null,
     ladder: { level: 0, lockdownUntil: null }, squad: null, clock: null,
+    lapses: [], settings: { timelapse: false },
   };
   S.tab = "plan";
   S.sheet = null;
@@ -64,7 +75,9 @@ const isDemo = () => S.state?.mode === "demo";
 const today = () => dayKey(now());
 const sessionsOn = (key) => S.state.sessions.filter((s) => dayKey(s.start) === key).sort((a, b) => a.start - b.start);
 const committedDay = (ms) => S.state.commitment && S.state.commitment.day === new Date(ms).toDateString();
-const sessionEnd = (s) => (s.actualStart ?? s.start) + s.plannedMin * MIN;
+// A checked-in session ends after its planned minutes of focus: time spent away is added back.
+const sessionEnd = (s) => (s.actualStart ? focusEnd(s, now()) : s.start + s.plannedMin * MIN);
+const liveFocus = () => S.state?.sessions.find((s) => s.status === "live" && s.actualStart);
 const subjectIcon = (subj) => SUBJECT_ICON[subj] || (subj || "?").charAt(0);
 
 /* ---------------- clock tick: auto-start, auto-finish ---------------- */
@@ -114,24 +127,144 @@ function updateLive() {
   document.querySelectorAll("[data-since]").forEach((el) => (el.textContent = `${countdown(t - Number(el.dataset.since))} late`));
   document.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = clock(t)));
   const ring = $("[data-ring]");
-  if (ring) {
-    const s = S.state.sessions.find((x) => x.id === S.sessionOpen);
-    if (s?.actualStart) {
-      const p = Math.min(1, (t - s.actualStart) / (s.plannedMin * MIN));
-      ring.style.setProperty("--p", p.toFixed(4));
-    }
+  const open = S.state.sessions.find((x) => x.id === S.sessionOpen);
+  if (ring && open?.actualStart) {
+    const f = focusStats(open, t);
+    ring.style.setProperty("--p", Math.min(1, f.focusedMs / (open.plannedMin * MIN)).toFixed(4));
+  }
+  const focused = $("[data-focused]");
+  if (focused && open?.actualStart) focused.textContent = countdown(focusStats(open, t).focusedMs);
+  const frames = $("[data-frames]");
+  if (frames && open?.lapseId) {
+    const l = S.state.lapses.find((x) => x.id === open.lapseId);
+    if (l) frames.textContent = `${l.frames} frame${l.frames === 1 ? "" : "s"}`;
   }
 }
 
 function finishSession(s, t, auto) {
   s.status = "done";
   s.actualEnd = t;
-  const actual = Math.max(1, Math.round((t - s.actualStart) / MIN));
+  const f = recordFocus(s, t);
+  // Honest Estimates learn from focused minutes only. Time spent on YouTube isn't Bio taking longer.
+  const actual = Math.max(1, Math.round(f.focusedMs / MIN));
   const planned = s.originalMin || s.plannedMin;
   const before = S.state.factors[s.subject] ?? 1;
   S.state.factors[s.subject] = updateFactor(before, planned, actual);
   if (S.sessionOpen === s.id) S.sessionOpen = null;
-  toast(auto ? `${s.subject} done. Nice.` : `${s.subject} done in ${actual} min.`);
+  endLapse(s);
+  const lapse = S.state.lapses.find((l) => l.id === s.lapseId);
+  if (lapse?.frames) S.sheet = { kind: "lapse-play", id: lapse.id, fresh: true };
+  else if (S.sheet?.kind === "away") S.sheet = null;
+  const awayMin = Math.round(f.awayMs / MIN);
+  const awayNote = f.leaves ? ` You left ${f.leaves}× and Sarge added ${awayMin ? `${awayMin} min` : "it"} back.` : " Never left once.";
+  toast((auto ? `${s.subject} done. Nice.` : `${s.subject} done in ${actual} focused min.`) + awayNote);
+}
+
+// Closes any open away interval and writes focus numbers onto the session and its history entry.
+function recordFocus(s, t) {
+  if (s.away?.some((a) => a.to == null)) s.away = returnToSession(s.away, t).away;
+  const f = focusStats(s, t);
+  const h = [...S.state.history].reverse().find((x) => x.plannedStart === s.start && x.subject === s.subject);
+  if (h) {
+    h.focusMin = Math.round(f.focusedMs / MIN);
+    h.awayMin = Math.round(f.awayMs / MIN);
+    h.leaves = f.leaves;
+    h.awayByTag = awayByTag(s.away, t);
+  }
+  return f;
+}
+
+/* ---------------- focus guard: leaving Sarge mid-session ---------------- */
+
+function onHide() {
+  const s = liveFocus();
+  if (!s) return;
+  s.away = leaveSession(s.away, now());
+  save();
+}
+
+function onShow() {
+  const s = liveFocus();
+  if (!s) return;
+  const { away, lapse } = returnToSession(s.away, now());
+  s.away = away;
+  // iPhone can cut the camera off while Sarge is in the background. Offer "Resume" instead of filming nothing.
+  if (Lapse.isRecording() && !Lapse.cameraAlive()) endLapse(s);
+  save();
+  if (lapse && stillRunning(s)) {
+    S.sessionOpen = s.id;
+    S.sheet = { kind: "away", id: s.id, from: lapse.from };
+  }
+  render();
+}
+// Only bother the student about a lapse if the session is still running after it.
+const stillRunning = (s) => s.status === "live" && now() < sessionEnd(s);
+
+// Keep the screen on during a session. Then the phone never locks by itself, and every
+// trip out of Sarge is the student's own choice.
+const W = { lock: null, pending: false };
+async function keepAwake(on) {
+  if (!("wakeLock" in navigator) || W.pending) return;
+  try {
+    if (on && !W.lock && !document.hidden) {
+      W.pending = true;
+      W.lock = await navigator.wakeLock.request("screen");
+      W.lock.addEventListener("release", () => (W.lock = null));
+    } else if (!on && W.lock) {
+      W.pending = true;
+      await W.lock.release();
+      W.lock = null;
+    }
+  } catch {
+    W.lock = null;
+  } finally {
+    W.pending = false;
+  }
+}
+
+/* ---------------- time-lapse ---------------- */
+
+async function startLapse(s) {
+  if (!Lapse.cameraSupported()) return toast("This browser can't use the camera.");
+  try {
+    await Lapse.startCamera();
+  } catch {
+    S.state.settings.timelapse = false;
+    save();
+    render();
+    return toast("Camera is blocked. Allow it for Sarge, then try again.");
+  }
+  let lapse = S.state.lapses.find((l) => l.id === s.lapseId);
+  if (!lapse) {
+    lapse = {
+      id: `l-${Math.random().toString(36).slice(2, 9)}`, sessionId: s.id, subject: s.subject, title: s.title,
+      startedAt: now(), plannedMin: s.plannedMin, intervalSec: isDemo() ? 1 : lapseInterval(s.plannedMin), frames: 0, focusMin: null,
+    };
+    S.state.lapses.push(lapse);
+    s.lapseId = lapse.id;
+    while (S.state.lapses.length > MAX_LAPSES) {
+      const old = S.state.lapses.shift();
+      Lapse.deleteFrames(old.id).catch(() => {});
+    }
+  }
+  S.state.settings.timelapse = true;
+  Lapse.record(lapse, {
+    overlay: () => {
+      const cur = S.state.sessions.find((x) => x.id === s.id);
+      const f = cur?.actualStart ? focusStats(cur, now()) : null;
+      return { big: f ? countdown(f.focusedMs) : "00:00", small: `${cur?.subject || ""} · focused` };
+    },
+    onFrame: () => save(),
+  });
+  save();
+  render();
+}
+
+function endLapse(s) {
+  if (!Lapse.isRecording()) return;
+  Lapse.stopRecording();
+  const lapse = S.state.lapses.find((l) => l.id === s.lapseId);
+  if (lapse && s.actualStart) lapse.focusMin = Math.round(focusStats(s, now()).focusedMs / MIN);
 }
 
 /* ---------------- rendering ---------------- */
@@ -165,9 +298,23 @@ function render() {
     </nav>`;
   const s = S.state.sessions.find((x) => x.id === S.sessionOpen && x.status === "live");
   $("#session").innerHTML = s ? sessionView(s) : "";
+  Lapse.mountPreview($("#session"));
   document.body.classList.toggle("in-session", Boolean(s));
-  $("#sheet").innerHTML = S.sheet ? renderSheet() : "";
+  renderSheetLayer();
+  keepAwake(Boolean(liveFocus()));
   updateLive();
+}
+
+// The time-lapse player lives in a sheet. Re-rendering it would restart playback every
+// second, so a sheet already playing the same lapse is left alone.
+function renderSheetLayer() {
+  const sh = S.sheet;
+  const playing = $("#sheet [data-lapse-canvas]");
+  if (sh?.kind === "lapse-play" && playing?.dataset.id === sh.id) return;
+  S.stopPlayer?.();
+  S.stopPlayer = null;
+  $("#sheet").innerHTML = sh ? renderSheet() : "";
+  if (sh?.kind === "lapse-play") startPlayer(sh.id);
 }
 
 function welcome() {
@@ -266,6 +413,8 @@ function sessionView(s) {
     <p class="eyebrow">${esc(s.subject)} · ${isOnTime(s.slipMin) ? "started on time" : `started ${s.slipMin} min late`}</p>
     <h1>${esc(s.title)}</h1>
     <div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div></div>
+    ${focusLine(s)}
+    ${lapseCard(s)}
     ${s.slipMin > ON_TIME_MIN && !s.tag ? `<div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip" data-act="tag" data-id="${s.id}" data-tag="${g}">${g}</button>`).join("")}</div></div>` : ""}
     <div class="session-actions">
       <button class="btn" data-act="extend" data-id="${s.id}">Need 10 more min</button>
@@ -273,6 +422,33 @@ function sessionView(s) {
     </div>
     ${quitButton(s, locked)}
   </div>`;
+}
+
+function focusLine(s) {
+  const f = focusStats(s, now());
+  const away = Math.round(f.awayMs / MIN);
+  return `<div class="focus-line">
+    <span><b data-focused>${countdown(f.focusedMs)}</b> focused</span>
+    <span class="${f.leaves ? "warn" : ""}">${f.leaves ? `Left Sarge ${f.leaves}×${away ? ` · +${away} min added` : ""}` : "Haven't left once"}</span>
+  </div>`;
+}
+
+const CAM_ICON = '<path d="M23 7l-7 5 7 5z"/><rect x="1" y="5" width="15" height="14" rx="2"/>';
+
+function lapseCard(s) {
+  if (!Lapse.cameraSupported()) return "";
+  const lapse = S.state.lapses.find((l) => l.id === s.lapseId);
+  if (Lapse.isRecording(s.lapseId)) {
+    return `<div class="cam-card on">
+      <div class="cam-slot" data-cam-slot><span class="rec">REC</span></div>
+      <div class="cam-meta"><b>Time-lapse</b><span data-frames>${lapse?.frames || 0} frames</span><small>One frame every ${lapse?.intervalSec}s · saved on this phone only</small></div>
+      <button class="btn small" data-act="lapse-stop" data-id="${s.id}">Stop</button>
+    </div>`;
+  }
+  const full = lapse && lapse.frames >= LAPSE_MAX_FRAMES;
+  return `<button class="cam-card" data-act="lapse-start" data-id="${s.id}" ${full ? "disabled" : ""}>
+    ${svg(CAM_ICON)}<div class="cam-meta"><b>${lapse ? (full ? "Time-lapse is full" : "Resume time-lapse") : "Record a time-lapse"}</b><small>${lapse ? `${lapse.frames} frames so far` : "Front camera. Proof you put in the work. Stays on this phone."}</small></div>
+  </button>`;
 }
 
 function quitButton(s, locked) {
@@ -336,8 +512,25 @@ function reportView() {
       <h2>Start gap by day</h2>
       <div class="bars">${r.days.map((d) => `<div class="bar"><span class="bar-val">${d.avgSlip ?? "·"}</span><i style="height:${d.avgSlip == null ? 2 : Math.max(4, (d.avgSlip / max) * 100)}%" class="${d.avgSlip == null ? "none" : d.avgSlip <= 2 ? "good" : d.avgSlip <= 8 ? "warn" : "bad"}"></i><span>${d.label}</span></div>`).join("")}</div>
     </section>
+    ${r.focus ? `<section class="panel focus-panel">
+      <h2>Focus Guard</h2>
+      <div class="focus-meter"><i style="width:${r.focus.focusRate}%"></i></div>
+      <div class="focus-nums"><div><b>${r.focus.focusRate}%</b><span>of session time focused</span></div><div><b>${r.focus.leaves}</b><span>times left Sarge</span></div><div><b>${r.focus.awayMin}</b><span>min added back</span></div></div>
+    </section>` : ""}
     ${r.topPulls.length ? `<section class="panel"><h2>What pulled you away</h2><ul class="pulls">${r.topPulls.map((p) => `<li><span>${esc(p.tag)}</span><b>${p.min} min</b></li>`).join("")}</ul></section>` : ""}
+    ${lapseGallery()}
     <button class="btn primary wide" data-act="share">Share my score with my Squad</button>`;
+}
+
+function lapseGallery() {
+  const list = [...(S.state.lapses || [])].filter((l) => l.frames > 0).reverse();
+  if (!list.length) return `<section class="panel"><h2>Study time-lapses</h2><p class="muted">Tap "Record a time-lapse" in a session. Sarge films one frame every few seconds and stamps your focused time on it.</p></section>`;
+  return `<section class="panel"><h2>Study time-lapses</h2><ul class="lapses">${list.map((l) => `
+    <li><button data-act="lapse-open" data-lapse="${l.id}">
+      <span class="lapse-thumb">${svg('<path d="M8 5v14l11-7z"/>')}</span>
+      <span class="row-main"><strong>${esc(l.subject)}</strong><span>${new Date(l.startedAt).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · ${l.focusMin != null ? `${l.focusMin || "<1"} min focused` : `${l.frames} frames`}</span></span>
+      <span class="pill soft">${Math.max(1, Math.round(l.frames / lapseFps(l.frames)))}s</span>
+    </button></li>`).join("")}</ul></section>`;
 }
 
 /* ---------- Squad ---------- */
@@ -377,6 +570,8 @@ function renderSheet() {
   if (sh.kind === "commit") return sheetWrap("Sign tomorrow's plan", commitSheet());
   if (sh.kind === "ladder") return sheetWrap(ladderTitle(sh.rung), ladderSheet(sh));
   if (sh.kind === "share") return sheetWrap("Share with your Squad", shareSheet());
+  if (sh.kind === "away") return sheetWrap("You left Sarge.", awaySheet(sh));
+  if (sh.kind === "lapse-play") return sheetWrap(sh.fresh ? "Your time-lapse" : "Time-lapse", lapseSheet(sh));
   return "";
 }
 
@@ -407,6 +602,8 @@ function settingsSheet() {
         <li>The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.</li>
         <li>The Squad is sample data. Real squads need accounts.</li>
         <li>Sessions start when Sarge is open. Background reminders need the native app.</li>
+        <li>Focus Guard keeps the screen on during a session and adds any time you spend outside Sarge back onto the end. A web app can't tell locking the phone from switching apps, so both count.</li>
+        <li>Time-lapses use the front camera only while Sarge is open. Frames stay on this phone. The newest ${MAX_LAPSES} are kept.</li>
       </ul></details>
     <button class="btn ghost wide" data-act="close-sheet">Close</button>`;
 }
@@ -468,6 +665,66 @@ function ladderSheet({ rung, id }) {
     <button class="btn primary wide" data-act="stay">Back to work</button>`;
 }
 
+function awaySheet({ id, from }) {
+  const s = S.state.sessions.find((x) => x.id === id);
+  if (!s) return "";
+  const a = (s.away || []).find((x) => x.from === from);
+  const gone = a ? a.to - a.from : 0;
+  const total = Math.round(awayMs(s.away, now()) / MIN);
+  return `<p class="big-copy">Gone for <b>${countdown(gone)}</b>. That time doesn't count, so Sarge added it back onto the end of ${esc(s.subject)}.</p>
+    <p class="muted">${s.away.length > 1 ? `That's ${s.away.length} times this session, ${total} min added in all.` : "You still owe the full " + (s.originalMin || s.plannedMin) + " focused minutes."}</p>
+    <div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip ${a?.tag === g ? "on" : ""}" data-act="away-tag" data-id="${id}" data-from="${from}" data-tag="${g}">${g}</button>`).join("")}</div></div>
+    <button class="btn primary wide" data-act="close-sheet">Back to it</button>`;
+}
+
+function lapseSheet({ id, fresh }) {
+  const l = S.state.lapses.find((x) => x.id === id);
+  if (!l) return `<p class="muted">This time-lapse is gone.</p><button class="btn wide" data-act="close-sheet">Close</button>`;
+  return `<div class="lapse-stage"><canvas class="lapse-canvas" data-lapse-canvas data-id="${l.id}" width="360" height="270"></canvas></div>
+    <p class="lapse-meta">${esc(l.subject)} · ${esc(l.title)}<br><span>${l.focusMin != null ? `${l.focusMin || "<1"} min focused` : "Still recording"} · ${l.frames} frames, one every ${l.intervalSec}s</span></p>
+    <div class="two">
+      <button class="btn" data-act="lapse-replay" data-lapse="${l.id}">Replay</button>
+      ${Lapse.exportSupported() ? `<button class="btn primary" data-act="lapse-save" data-lapse="${l.id}">Save video</button>` : `<button class="btn" disabled>Can't save here</button>`}
+    </div>
+    ${fresh ? `<button class="btn ghost wide" data-act="close-sheet">Done</button>` : `<button class="btn ghost wide danger" data-act="lapse-delete" data-lapse="${l.id}">Delete</button>`}`;
+}
+
+async function startPlayer(id) {
+  const l = S.state.lapses.find((x) => x.id === id);
+  const canvas = $("#sheet [data-lapse-canvas]");
+  if (!l || !canvas) return;
+  let blobs;
+  try {
+    blobs = await Lapse.loadFrames(id);
+  } catch {
+    return toast("Couldn't load this time-lapse.");
+  }
+  if (!blobs?.length || !canvas.isConnected) return;
+  S.stopPlayer?.();
+  S.stopPlayer = Lapse.play(canvas, blobs, lapseFps(blobs.length));
+}
+
+async function saveLapse(id, btn) {
+  const canvas = $("#sheet [data-lapse-canvas]");
+  if (!canvas) return;
+  S.stopPlayer?.();
+  btn.disabled = true;
+  btn.textContent = "Making video…";
+  try {
+    const blobs = await Lapse.loadFrames(id);
+    const file = await Lapse.exportVideo(canvas, blobs, lapseFps(blobs.length));
+    const how = await Lapse.saveVideo(file);
+    if (how === "downloaded") toast("Video saved.");
+  } catch {
+    toast("Couldn't make a video on this browser.");
+  } finally {
+    if (btn.isConnected) {
+      btn.disabled = false;
+      btn.textContent = "Save video";
+    }
+  }
+}
+
 function shareSheet() {
   const r = weeklyReport(S.state.history, now());
   return `<div class="share-card">${LOGO}<b>${esc(S.state.profile.name)}'s week</b><div class="score-num">${r.avgStartGap}<small>min</small></div><span>average start gap · ${r.onTimeRate}% on time</span></div>
@@ -527,6 +784,8 @@ function bail(id) {
   if (!s) return;
   s.status = "quit";
   s.actualEnd = t;
+  if (s.actualStart) recordFocus(s, t);
+  endLapse(s);
   if (s.actualStart == null) {
     s.slipMin = s.plannedMin;
     S.state.history.push({ plannedStart: s.start, slipMin: s.plannedMin, subject: s.subject, tag: S.reason || "Quit" });
@@ -572,9 +831,12 @@ document.addEventListener("click", (e) => {
       s.actualStart = t;
       s.slipMin = slipMinutes(s.start, t);
       st.history.push({ plannedStart: s.start, slipMin: s.slipMin, subject: s.subject, tag: null });
+      s.away = [];
       S.sessionOpen = s.id;
       save();
       render();
+      // Checking in is a tap, so the camera prompt is allowed here.
+      if (st.settings?.timelapse && Lapse.cameraSupported()) startLapse(s);
       return toast(isOnTime(s.slipMin) ? "On time. Logged." : `${s.slipMin} minute slip logged.`);
     }
     case "tag": {
@@ -621,6 +883,36 @@ document.addEventListener("click", (e) => {
     case "share":
       S.sheet = "share";
       return render();
+    case "lapse-start":
+      return startLapse(s);
+    case "lapse-stop":
+      endLapse(s);
+      st.settings.timelapse = false;
+      save();
+      render();
+      return toast("Time-lapse stopped. Frames so far are saved.");
+    case "away-tag": {
+      const a = (s?.away || []).find((x) => x.from === Number(el.dataset.from));
+      if (a) a.tag = el.dataset.tag;
+      save();
+      return render();
+    }
+    case "lapse-open":
+      S.sheet = { kind: "lapse-play", id: el.dataset.lapse };
+      return render();
+    case "lapse-replay":
+      return startPlayer(el.dataset.lapse);
+    case "lapse-save":
+      return saveLapse(el.dataset.lapse, el);
+    case "lapse-delete": {
+      const lid = el.dataset.lapse;
+      st.lapses = st.lapses.filter((l) => l.id !== lid);
+      Lapse.deleteFrames(lid).catch(() => {});
+      S.sheet = null;
+      save();
+      render();
+      return toast("Time-lapse deleted.");
+    }
   }
 });
 
@@ -689,6 +981,10 @@ load();
 if (S.state?.mode === "demo" && S.state.clock && Date.now() - S.state.clock.real > 3 * 60 * MIN) startDemo();
 // A session that's running stays on screen after a reload or reopening the app.
 S.sessionOpen = S.state?.sessions.find((s) => s.status === "live")?.id || null;
+// iPhone may close Sarge while it's in the background. The away time still counts.
+onShow();
+document.addEventListener("visibilitychange", () => (document.hidden ? onHide() : onShow()));
+window.addEventListener("pagehide", onHide);
 render();
 setInterval(tick, 1000);
 tick();

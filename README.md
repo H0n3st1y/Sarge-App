@@ -17,6 +17,8 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 | Hard Commitment | Sign tomorrow's plan. Signed sessions can't be moved or deleted. |
 | Escalation Ladder | Quitting climbs: a nudge, then friction (pick a reason, hold 5 seconds), then a Squad alert, then a 24-hour lockdown on quitting. |
 | Slip Report | Weekly average start gap, on-time rate, minutes lost, start gap by day, top distractions. |
+| Focus Guard | During a session Sarge keeps the screen on. Every time you leave the app, the time away is logged and added back onto the end, so 50 minutes means 50 focused minutes. Coming back shows how long you were gone and asks what pulled you away. Honest Estimates learn from focused minutes only. |
+| Study time-lapse | Tap "Record a time-lapse" in a session. The front camera saves one small frame every few seconds (a 50 min session plays back in about 20 seconds) with your focused time stamped on it. Watch it when the session ends, or "Save video" to Photos. Frames stay on the phone. |
 | Squad | Sample data in this version, clearly labeled. Real squads need accounts. |
 
 ### Honest limits (say these if a judge asks "what's built today?")
@@ -25,6 +27,8 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 - The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.
 - The Squad is sample data. Nothing is sent anywhere.
 - Sessions start while Sarge is open. Background reminders need the native app.
+- Focus Guard can't tell locking the phone from switching apps (a web app only sees "Sarge is hidden"), so both count as leaving. The native app can tell them apart.
+- Time-lapses only film while Sarge is open and on screen. If iOS cuts the camera while you're away, the session shows "Resume time-lapse".
 - Scheduling is rule-based and runs on the phone (no internet needed). An AI planner can come later.
 
 ## Demo for the pitch
@@ -34,7 +38,8 @@ The demo is Jordan's Tuesday from the pitch script. It runs on its own clock sta
 - 3:30 Chem lab: on time
 - 4:45 History: 12 minute slip
 - 6:00 Calc: counting down from 5:00, then starts on its own
-- Slip Report: 6 minute average start gap
+- Slip Report: 6 minute average start gap, plus a Focus Guard panel (96% focused this week)
+- Time-lapse: in the demo it grabs a frame every second, so a short check-in still makes a watchable clip
 - Honest Estimates: Bio runs 30% longer, so a 50 minute chapter gets 65
 
 Restart it anytime from Settings (gear icon) → **Restart Jordan's demo**.
@@ -67,7 +72,8 @@ npm test
 ```
 index.html             app shell, iPhone meta tags
 css/app.css            all styles (light and dark)
-js/core.js             scheduling, slips, honest estimates, ladder, report (pure logic, tested)
+js/core.js             scheduling, slips, honest estimates, ladder, report, focus guard (pure logic, tested)
+js/lapse.js            study time-lapse: camera, frame storage (IndexedDB), playback, video export
 js/demo.js             Jordan's demo Tuesday
 js/app.js              screens and interactions
 sw.js                  offline support (network first, saved copy when offline)

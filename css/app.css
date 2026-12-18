@@ -189,6 +189,40 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .chip { border: 1px solid var(--line); background: var(--card-2); border-radius: 999px; padding: 8px 14px; min-height: 40px; font-size: 14px; font-weight: 600; }
 .chip.on { background: var(--green); color: var(--on-green); border-color: var(--green); }
 
+/* Focus Guard + time-lapse (session screen) */
+.focus-line { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; font-size: 14px; color: var(--muted); }
+.focus-line b { color: var(--text); font-variant-numeric: tabular-nums; }
+.focus-line .warn { color: var(--amber); font-weight: 600; }
+.cam-card { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); text-align: left; color: var(--text); }
+.cam-card > svg { color: var(--green); margin-left: 4px; }
+.cam-card:disabled { opacity: 0.5; }
+.cam-meta { flex: 1; min-width: 0; display: grid; }
+.cam-meta span { font-size: 13px; color: var(--green); font-weight: 600; font-variant-numeric: tabular-nums; }
+.cam-meta small { font-size: 12.5px; color: var(--muted); }
+.cam-slot { position: relative; width: 84px; height: 63px; border-radius: 10px; overflow: hidden; background: #000; flex-shrink: 0; }
+.cam-slot video.cam { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+.rec { position: absolute; top: 4px; left: 4px; z-index: 1; font-size: 9px; font-weight: 800; letter-spacing: 0.06em; color: #fff; background: #cf3a2f; border-radius: 4px; padding: 1px 4px; animation: blink 1.6s infinite; }
+.btn.small { min-height: 38px; padding: 8px 14px; font-size: 14px; }
+.btn.danger { color: var(--red); }
+
+/* Focus Guard + time-lapse (report) */
+.focus-meter { height: 12px; border-radius: 6px; background: var(--red-bg); overflow: hidden; }
+.focus-meter i { display: block; height: 100%; background: var(--green); border-radius: 6px; }
+.focus-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.focus-nums div { display: grid; }
+.focus-nums b { font: 700 22px var(--round); font-variant-numeric: tabular-nums; }
+.focus-nums span { font-size: 12.5px; color: var(--muted); }
+.lapses { list-style: none; margin: 0; padding: 0; }
+.lapses li { border-bottom: 1px solid var(--line); }
+.lapses li:last-child { border-bottom: 0; }
+.lapses button { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 0; border: 0; background: none; text-align: left; min-height: 56px; }
+.lapse-thumb { width: 44px; height: 44px; border-radius: 12px; background: var(--green); color: var(--on-green); display: grid; place-items: center; flex-shrink: 0; }
+.lapse-thumb svg { fill: currentColor; stroke: none; }
+.lapse-stage { background: #000; border-radius: 18px; overflow: hidden; display: grid; place-items: center; aspect-ratio: 4 / 3; }
+.lapse-canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.lapse-meta { text-align: center; font-weight: 600; margin: 12px 0; }
+.lapse-meta span { font-weight: 400; font-size: 14px; color: var(--muted); }
+
 /* Sheets */
 .scrim { position: fixed; inset: 0; z-index: 30; background: #0008; animation: fade 0.2s; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 90vh; max-height: 90dvh; overflow-y: auto; background: var(--bg); border-radius: 24px 24px 0 0; padding: 8px 20px calc(var(--bottom) + 20px); animation: up 0.25s ease-out; max-width: 560px; margin: 0 auto; }
@@ -233,5 +267,6 @@ body.in-session #toast { bottom: calc(var(--bottom) + 120px); }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
+@keyframes blink { 50% { opacity: 0.35; } }
 @keyframes rise { from { transform: translateY(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }

@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { slipMinutes, isOnTime, updateFactor, honestMinutes, schedule, nextRung, isLockedDown, weeklyReport, atTime, addDays, MIN, countdown } from "../js/core.js";
+import {
+  slipMinutes, isOnTime, updateFactor, honestMinutes, schedule, nextRung, isLockedDown, weeklyReport, atTime, addDays, MIN, countdown,
+  leaveSession, returnToSession, awayMs, focusEnd, focusStats, awayByTag, lapseInterval, lapseFps, AWAY_GRACE_SEC,
+} from "../js/core.js";
 import { demoState } from "../js/demo.js";
 
 const now = new Date(2027, 1, 9, 17, 55).getTime(); // Tuesday Feb 9 2027, 5:55 PM
@@ -90,4 +93,53 @@ test("demo day matches the pitch script", () => {
   assert.equal(countdown(by("Calc").start - now), "05:00");
   assert.equal(weeklyReport(s.history, now).avgStartGap, 6); // Slip Report: 6 min average start gap
   assert.equal(s.factors.Bio, 1.3); // chapter 7 took 65 minutes, not 50
+});
+
+test("focus guard: leaving logs a lapse, a quick swipe doesn't", () => {
+  let away = leaveSession([], now);
+  assert.equal(leaveSession(away, now + 1000), away); // already away: no second interval
+  let r = returnToSession(away, now + (AWAY_GRACE_SEC - 1) * 1000);
+  assert.equal(r.lapse, null);
+  assert.deepEqual(r.away, []);
+  away = leaveSession([], now);
+  r = returnToSession(away, now + 3 * MIN);
+  assert.equal(r.lapse.to - r.lapse.from, 3 * MIN);
+  assert.equal(awayMs(r.away, now + 10 * MIN), 3 * MIN);
+  assert.equal(awayMs(leaveSession(r.away, now + 5 * MIN), now + 6 * MIN), 4 * MIN); // open interval counts up to now
+  assert.equal(returnToSession([], now).lapse, null);
+});
+
+test("focus guard: away time is added back onto the session", () => {
+  const s = { actualStart: now, plannedMin: 50, away: [{ from: now + 10 * MIN, to: now + 14 * MIN, tag: "Phone" }] };
+  assert.equal(focusEnd(s, now + 20 * MIN), now + 54 * MIN);
+  const f = focusStats(s, now + 20 * MIN);
+  assert.equal(f.focusedMs, 16 * MIN);
+  assert.equal(f.awayMs, 4 * MIN);
+  assert.equal(f.leaves, 1);
+  assert.equal(f.focusPct, 80);
+  assert.deepEqual(awayByTag(s.away, now), { Phone: 4 });
+  assert.equal(focusStats({ actualStart: null }, now), null);
+});
+
+test("weekly report counts focus and away pulls", () => {
+  const h = (slipMin, tag, focusMin, awayMin, leaves, by) => ({ plannedStart: atTime(now, 16), slipMin, tag, focusMin, awayMin, leaves, awayByTag: by });
+  const r = weeklyReport([h(0, null, 45, 5, 1, { YouTube: 5 }), h(12, "Phone", 50, 0, 0, {}), { plannedStart: atTime(now, 15), slipMin: 0 }], now);
+  assert.deepEqual(r.focus, { sessions: 2, focusRate: 95, awayMin: 5, leaves: 1 });
+  assert.deepEqual(r.topPulls, [{ tag: "Phone", min: 12 }, { tag: "YouTube", min: 5 }]);
+  assert.equal(weeklyReport([{ plannedStart: atTime(now, 15), slipMin: 0 }], now).focus, null);
+});
+
+test("time-lapse pacing", () => {
+  assert.equal(lapseInterval(50), 6); // a frame every 6 s, ~500 frames, ~20 s of video
+  assert.equal(lapseInterval(5), 1);
+  assert.equal(lapseInterval(600), 10);
+  assert.equal(lapseFps(500), 30);
+  assert.equal(lapseFps(20), 4);
+});
+
+test("demo focus numbers don't change the pitch numbers", () => {
+  const r = weeklyReport(demoState(now).history, now);
+  assert.equal(r.avgStartGap, 6);
+  assert.equal(r.focus.focusRate, 96);
+  assert.equal(r.topPulls[0].tag, "YouTube");
 });

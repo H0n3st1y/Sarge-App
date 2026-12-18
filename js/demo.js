@@ -32,15 +32,19 @@ export function demoState(now) {
 
   // Past week of finished sessions for the Slip Report. Average start gap: 72 / 12 = 6 minutes,
   // half of them on time.
-  const h = (dayOffset, hh, mm, slipMin, subject, tag = null) => ({ plannedStart: t(hh, mm, dayOffset), slipMin, subject, tag });
+  // Focus Guard numbers for the week: 548 focused minutes, 22 away (96% focused), 5 trips out of Sarge.
+  const h = (dayOffset, hh, mm, slipMin, subject, tag = null, focus = null) => ({
+    plannedStart: t(hh, mm, dayOffset), slipMin, subject, tag,
+    ...(focus && { focusMin: focus[0], awayMin: focus[1], leaves: focus[2], awayByTag: focus[3] || {} }),
+  });
   const history = [
-    h(0, 15, 30, 0, "Chem"), h(0, 16, 45, 12, "History", "YouTube"),
-    h(-1, 16, 0, 0, "Calc"), h(-1, 17, 0, 8, "Bio", "Phone"),
-    h(-2, 15, 0, 0, "History"),
-    h(-3, 13, 0, 15, "Calc", "Phone"),
-    h(-4, 16, 0, 2, "Bio"), h(-4, 17, 0, 9, "Chem", "YouTube"),
-    h(-5, 16, 30, 0, "History"), h(-5, 17, 30, 10, "Calc", "Friends"),
-    h(-6, 16, 0, 1, "Bio"), h(-6, 17, 0, 15, "Chem", "YouTube"),
+    h(0, 15, 30, 0, "Chem", null, [50, 0, 0]), h(0, 16, 45, 12, "History", "YouTube", [50, 6, 2, { Phone: 6 }]),
+    h(-1, 16, 0, 0, "Calc", null, [50, 0, 0]), h(-1, 17, 0, 8, "Bio", "Phone", [50, 9, 2, { Phone: 5, YouTube: 4 }]),
+    h(-2, 15, 0, 0, "History", null, [50, 0, 0]),
+    h(-3, 13, 0, 15, "Calc", "Phone", [50, 7, 1, { Friends: 7 }]),
+    h(-4, 16, 0, 2, "Bio", null, [65, 0, 0]), h(-4, 17, 0, 9, "Chem", "YouTube", [50, 0, 0]),
+    h(-5, 16, 30, 0, "History", null, [45, 0, 0]), h(-5, 17, 30, 10, "Calc", "Friends", [50, 0, 0]),
+    h(-6, 16, 0, 1, "Bio", null, [38, 0, 0]), h(-6, 17, 0, 15, "Chem", "YouTube"),
   ];
 
   // Most recent Sunday at 8:14 PM: when Jordan's motivated self signed for today.

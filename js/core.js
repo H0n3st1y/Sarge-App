@@ -140,7 +140,21 @@ export function weeklyReport(history, now) {
   const onTime = week.filter((h) => isOnTime(h.slipMin)).length;
   const tags = {};
   for (const h of week) if (h.tag && h.slipMin > ON_TIME_MIN) tags[h.tag] = (tags[h.tag] || 0) + h.slipMin;
+  // Focus Guard: minutes lost to leaving Sarge mid-session count as pulls too.
+  for (const h of week) for (const [tag, min] of Object.entries(h.awayByTag || {})) tags[tag] = (tags[tag] || 0) + min;
+  const tracked = week.filter((h) => h.focusMin != null);
+  const focusMin = tracked.reduce((s, h) => s + h.focusMin, 0);
+  const awayMin = tracked.reduce((s, h) => s + (h.awayMin || 0), 0);
+  const focus = tracked.length
+    ? {
+        sessions: tracked.length,
+        focusRate: focusMin + awayMin ? Math.round((focusMin / (focusMin + awayMin)) * 100) : 100,
+        awayMin,
+        leaves: tracked.reduce((s, h) => s + (h.leaves || 0), 0),
+      }
+    : null;
   return {
+    focus,
     sessions: total,
     avgStartGap: total ? Math.round(lost / total) : 0,
     onTimeRate: total ? Math.round((onTime / total) * 100) : 0,
@@ -149,3 +163,72 @@ export function weeklyReport(history, now) {
     days,
   };
 }
+
+/* ---------------- focus guard ---------------- */
+
+// While a session runs, every time the student leaves Sarge (switches apps, locks the phone)
+// an away interval is logged. Away time doesn't count: it's added back onto the end of the
+// session, so a 50 minute session is always 50 focused minutes.
+// away: [{ from, to, tag }], to is null while the student is still gone.
+export const AWAY_GRACE_SEC = 5; // a quick accidental swipe out and back isn't a lapse
+
+export function leaveSession(away = [], t) {
+  const last = away[away.length - 1];
+  if (last && last.to == null) return away;
+  return [...away, { from: t, to: null, tag: null }];
+}
+
+// Closes the open away interval. Returns the lapse if it was long enough to count.
+export function returnToSession(away = [], t) {
+  const last = away[away.length - 1];
+  if (!last || last.to != null) return { away, lapse: null };
+  const rest = away.slice(0, -1);
+  if (t - last.from < AWAY_GRACE_SEC * 1000) return { away: rest, lapse: null };
+  const lapse = { ...last, to: t };
+  return { away: [...rest, lapse], lapse };
+}
+
+export function awayMs(away = [], now) {
+  return away.reduce((s, a) => s + Math.max(0, (a.to ?? now) - a.from), 0);
+}
+
+// When a checked-in session really ends: planned minutes plus every minute spent away.
+export const focusEnd = (s, now) => s.actualStart + s.plannedMin * MIN + awayMs(s.away, now);
+
+export function focusStats(s, now) {
+  if (!s.actualStart) return null;
+  const end = s.actualEnd ?? now;
+  const elapsedMs = Math.max(0, end - s.actualStart);
+  const away = Math.min(elapsedMs, awayMs(s.away, end));
+  return {
+    elapsedMs,
+    awayMs: away,
+    focusedMs: elapsedMs - away,
+    leaves: (s.away || []).length,
+    focusPct: elapsedMs ? Math.round((1 - away / elapsedMs) * 100) : 100,
+  };
+}
+
+// Minutes away per distraction tag, for the Slip Report's "What pulled you away".
+export function awayByTag(away = [], now) {
+  const out = {};
+  for (const a of away) {
+    const min = Math.round(((a.to ?? now) - a.from) / MIN);
+    if (a.tag && min > 0) out[a.tag] = (out[a.tag] || 0) + min;
+  }
+  return out;
+}
+
+/* ---------------- time-lapse ---------------- */
+
+export const LAPSE_MAX_FRAMES = 720;
+
+// Seconds between camera frames so the whole session plays back in about targetSec.
+// A 50 minute session: a frame every 6 seconds, 500 frames, about 20 seconds of video.
+export function lapseInterval(plannedMin, { targetSec = 20, fps = 24, min = 1, max = 10 } = {}) {
+  const sec = Math.round((plannedMin * 60) / (targetSec * fps));
+  return Math.min(max, Math.max(min, sec));
+}
+
+// Playback speed: long lapses play fast, short ones slow enough to see.
+export const lapseFps = (frames) => Math.min(30, Math.max(4, Math.round(frames / 15)));
