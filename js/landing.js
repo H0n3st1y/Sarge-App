@@ -157,9 +157,15 @@ export class Story {
       style.transform = noMotion() || !off || Math.abs(off) > 1 ? "" : `translateY(${(-off * 90).toFixed(1)}px)`;
       this.beats[n].classList.toggle("on", n === at);
     });
-    this.dock.inert = at === LAST && this.off > -.01; // its own buttons are in the same place by then
     if (at !== this.at) this.enter(at);
     else this.tell();
+    this.swap();
+  }
+
+  // The last scene has its own two buttons, in the same place as the dock's. They trade places once the page has come to rest there.
+  swap() {
+    if (this.at !== LAST || this.off < -.01) this.dock.inert = false;
+    else if (noMotion() || this.rest > .2) this.dock.inert = true;
   }
 
   enter(at) {
@@ -300,6 +306,7 @@ export class Story {
     if (this.root.closest("[inert]")) return; // a popup is open
     this.wait -= dt;
     this.rest += dt;
+    this.swap();
     const { move } = this;
     if (move) {
       move.done = Math.min(1, move.done + dt / move.seconds);
