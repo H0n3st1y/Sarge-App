@@ -1,6 +1,6 @@
 // Offline support. Online: always fetch the newest files and refresh the saved copy.
 // Serve the saved copy offline.
-const VERSION = "sarge-v11";
+const VERSION = "sarge-v12";
 // The paintings are 2.6 MB together and never change, so each one is downloaded once and kept through updates.
 // The app fetches them in the background, and installing never waits for them. Replacing one? Raise this number.
 const ART = "sarge-art-1";
@@ -11,7 +11,8 @@ const FILES = [
   "js/app.js",
   "js/core.js",
   "js/demo.js",
-  "js/landing.js",
+  "js/start.js",
+  "js/story.js",
   "js/study.js",
   "js/receipt.js",
   "js/unlock.js",

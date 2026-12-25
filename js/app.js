@@ -11,9 +11,10 @@ import {
 import { demoStart, demoState } from "./demo.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
 import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
-import { prefs, setPref, clearPrefs, noMotion, isDark, canFrame, isFramed, scrollY, scrollToTop, initScroll, setShore, setDigits, reveal, haptic, celebrate, enableSheetDrag } from "./ui.js";
-import { Scene, PAINTINGS, skyArt, skyColor, preload } from "./scene.js";
-import { landing, Story } from "./landing.js";
+import { prefs, setPref, clearPrefs, noMotion, isDark, canFrame, isFramed, onPhone, scrollY, scrollToTop, initScroll, setShore, setSky, setShade, setDigits, reveal, haptic, celebrate, enableSheetDrag } from "./ui.js";
+import { Scene, PAINTINGS, skyArt, preload } from "./scene.js";
+import { startPage, Start } from "./start.js";
+import { storyPage, Story, SCENES } from "./story.js";
 
 const KEY = "sarge.v1";
 const DEMO_KEY = KEY + ".demo"; // Jordan's demo has a slot of its own, so it never touches a plan
@@ -23,7 +24,7 @@ const developer = new URLSearchParams(location.search).get("dev") === "1";
 const TAGS = ["YouTube", "Phone", "Friends", "Games", "Other"];
 const SUBJECT_ICON = { Calc: "∫", Bio: "B", Chem: "C", History: "H", English: "E", Spanish: "S", Physics: "P" };
 
-const S = { state: null, tab: "today", sheet: null, sessionOpen: null, hold: null };
+const S = { state: null, tab: "today", sheet: null, story: false, sessionOpen: null, hold: null };
 const newFocus = () => ({ log: [], active: null, prefs: { min: 50, subject: "Calc", camera: false, partner: null } });
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -153,6 +154,7 @@ function tick() {
       changed = true;
       S.sessionOpen = s.id;
       S.sheet = null;
+      closeStory();
     }
     if (s.status === "live") {
       if (!s.actualStart && t >= s.start + Math.min(s.plannedMin, S.state.study.missMin) * MIN) {
@@ -191,7 +193,7 @@ function tick() {
     changed = true;
   }
   const due = Study.dueRitual(S.state.study, t);
-  if (due && !S.sessionOpen && !S.sheet && !fa) {
+  if (due && !S.sessionOpen && !S.sheet && !S.story && !fa) {
     S.state.study.seen[due] = dayKey(t);
     S.sheet = due;
     notifyRitual(due);
@@ -443,6 +445,7 @@ function drawReceipt() {
 /* ---------------- scenery: the painting and the water behind everything ---------------- */
 
 const scene = new Scene($("#scene"));
+scene.onTop = setSky;
 let backdrop = null; // the same scene on the wall behind the phone, in presenter mode
 
 // How full of water the screen is when that much of the time has passed (0 to 1).
@@ -473,9 +476,9 @@ function coverScene(s, fa) {
 function scenery() {
   const layer = $("#session > .session") || $("#focus > .session");
   const header = $(".vista");
-  const landed = $(".welcome");
-  if (!layer && !header && !landed) return;
-  const want = { scroll: scrollY(), view: isFramed() ? $("#screen").clientHeight : window.innerHeight, still: noMotion(), dark: isDark() };
+  const page = fullPage();
+  if (!layer && !header && !page) return;
+  const want = { scroll: scrollY(), view: isFramed() ? $("#screen").clientHeight : window.innerHeight, still: noMotion(), dark: isDark(), fade: onPhone() ? 96 : 0 };
   if (layer) {
     Object.assign(want, { full: true }, coverScene(runningSession(), S.state.focus.active));
     const clock = $(".tide, .cam-timer", layer);
@@ -500,8 +503,8 @@ function scenery() {
         want.timer = { left, right: left + digits.offsetWidth, top: digits.offsetTop, bottom: digits.offsetTop + digits.offsetHeight };
       }
     }
-  } else if (landed) {
-    Object.assign(want, { full: true }, story.view());
+  } else if (page) {
+    Object.assign(want, { full: true }, page.view(want.view));
   } else {
     const words = $(".vista-main", header);
     const heading = words.previousElementSibling;
@@ -512,12 +515,13 @@ function scenery() {
       shade: words.offsetTop + parseFloat(getComputedStyle(words).paddingTop),
     });
   }
-  if (PAINTINGS[prefs.scenery] && !landed) want.art = prefs.scenery;
+  if (PAINTINGS[prefs.scenery] && !page) want.art = prefs.scenery;
   scene.show(want, [...(layer || $("#app")).querySelectorAll("[data-boat]")]);
-  setShore(want.full ? Infinity : want.shore, skyColor(want.art));
+  setShore(want.full ? Infinity : want.shore);
   if (isFramed()) {
     backdrop ||= new Scene($("#backdrop"));
-    backdrop.show({ art: want.art, full: true, level: want.level, pan: want.pan, pace: want.pace, view: window.innerHeight, still: want.still, dark: true });
+    const { art, level, pan, pace, mirror, glide, still } = want;
+    backdrop.show({ art, level, pan, pace, mirror, glide, still, full: true, view: window.innerHeight, dark: true });
   } else backdrop?.rest();
 }
 // The font arrives, a countdown gets shorter, the window changes size: the shore follows the header.
@@ -569,6 +573,7 @@ const ICONS = {
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5"/>',
   frame: '<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>',
   picture: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.3"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/>',
   tour: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6v-2"/>',
   download: '<path d="M12 3v12M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v3h16v-3"/>',
@@ -593,7 +598,7 @@ const runningSession = () => S.state?.sessions.find((x) => x.id === S.sessionOpe
 
 function showScenery() {
   headerWatch.disconnect();
-  const header = $(".vista");
+  const header = $(".vista, .hello");
   if (header) headerWatch.observe(header);
   scenery();
 }
@@ -604,17 +609,19 @@ function render() {
   const previous = $(".tab.on")?.dataset.tab;
   const fromWelcome = Boolean($(".welcome"));
   const popup = S.sheet ? renderSheet() : "";
-  if (!S.state) {
-    if (!fromWelcome) app.innerHTML = welcome();
+  const page = fullPage();
+  for (const one of [start, story]) if (one !== page) one.close();
+  setShade(!popup ? 0 : S.sheet.kind === "tour" ? .33 : .6);
+  if (page) {
+    if (!page.root) app.innerHTML = page === story ? storyPage({ logo: LOGO, boat: BOAT(), marks: gauge }) : startPage({ logo: LOGO, boat: BOAT(), gear: svg(GEAR) });
     app.inert = Boolean(popup);
     updateSheet(popup);
     drawBears();
-    story.open($(".welcome"));
+    page.open($(".welcome"));
     showScenery();
-    settleFocus(mark);
+    settleFocus(mark, S.story && $(".story"));
     return;
   }
-  story.close();
   const views = { today: todayView, focus: focusView, plan: planView, report: reportView, squad: squadView };
   const s = runningSession();
   const fa = S.state.focus.active;
@@ -657,18 +664,28 @@ function render() {
   settleFocus(mark, s ? $("#session") : fa ? $("#focus") : null);
 }
 
-// The first screen. js/landing.js tells it as a story, and the scenery follows along.
-const welcome = () => landing({ logo: LOGO, gear: svg(GEAR), boat: BOAT(), marks: gauge });
-const story = new Story({
+// Two pages without tabs: the first screen, until there is a plan, and the story from Settings.
+// Each decides what the scenery behind it does.
+const stagehands = {
   show(from) {
     if (from) scene.drop(scene.point(...from));
     scenery();
   },
+  ring: (at, strength) => scene.drop(scene.point(...at), strength, false),
   mood(boat, mood) {
     $("canvas", boat).dataset.bear = mood;
     drawBears();
   },
-});
+  depth: (y) => scene.point(0, y)[1],
+};
+const start = new Start(stagehands);
+const story = new Story(stagehands);
+const fullPage = () => (S.story ? story : S.state ? null : start);
+function closeStory() {
+  if (!S.story) return;
+  S.story = false;
+  scrollToTop();
+}
 
 /* ---------- Today ---------- */
 
@@ -1837,6 +1854,13 @@ function settingsPage() {
       <button class="set-row" data-act="demo-leave">${ico("back")}<span class="set-text"><b>${plan ? `Back to ${esc(plan.profile.name)}’s plan` : "Leave the demo"}</b><span>${plan ? "Right where you left it" : "Start a plan of your own"}</span></span><span class="chev">›</span></button>
     </div><p class="set-note">Jordan and his squad are made up.${plan ? " Nothing you do here changes your own plan." : ""}</p></section>` : ""}
 
+    <section class="set-group"><h3>Show Sarge to someone</h3>
+      <button class="story-card" data-act="story"><span class="story-strip">${SCENES.map(({ art }) => `<i class="pic" style="${thumb(art)}"></i>`).join("")}</span>
+        <span class="play-dot">${svg(ICONS.play)}</span>
+        <span class="set-text"><b>Play the story</b><span>Six paintings, about a minute. Good for showing a judge</span></span></button>
+      ${demo ? "" : `<div class="set-list"><button class="set-row" data-act="demo">${ico("person")}<span class="set-text"><b>Try Jordan’s demo</b><span>A sample student’s Tuesday${st ? ". Your own plan is kept" : ""}</span></span><span class="chev">›</span></button></div>`}
+    </section>
+
     ${st ? `<section class="set-group"><h3>Study</h3><div class="set-list">
       <button class="set-row" data-sheet="preferences" data-from="settings">${ico("clock")}<span class="set-text"><b>Study settings</b><span>${hourLabel(w.startH, w.startM)} to ${hourLabel(w.endH, w.endM)} · Reminders ${st.study.reminders ? "on" : "off"}${Study.hardEnabled(st, now()) ? " · Hard Mode on" : ""}</span></span><span class="chev">›</span></button>
       <label class="set-row">${ico("cap")}<span class="set-text"><b>Daily limit</b><span>Used the next time Sarge schedules</span></span>
@@ -1865,7 +1889,6 @@ function settingsPage() {
 
     ${st ? `<section class="set-group"><h3>Help</h3><div class="set-list">
       <button class="set-row" data-act="tour-start">${ico("tour")}<span class="set-text"><b>Take the quick tour</b></span><span class="chev">›</span></button>
-      ${demo ? "" : `<button class="set-row" data-act="demo">${ico("play")}<span class="set-text"><b>Try Jordan’s demo</b><span>A sample student’s Tuesday. Your own plan is kept</span></span><span class="chev">›</span></button>`}
     </div><p class="set-note">Your data stays in this browser. Keep Sarge open for scheduled sessions and reminders.</p></section>` : ""}
 
     ${demo ? "" : `<section class="set-group"><h3>Your data</h3><div class="set-list">
@@ -1894,7 +1917,7 @@ const isClean = (value, key) => {
 };
 // Swap in another plan: a backup, Jordan's demo, or nothing at all, which leads back to the welcome screen.
 function startOver(state, message) {
-  Object.assign(S, { state, tab: "today", sheet: null, sessionOpen: null, restore: null, confirmReset: false });
+  Object.assign(S, { state, tab: "today", sheet: null, story: false, sessionOpen: null, restore: null, confirmReset: false });
   if (state) save();
   else {
     for (const id of ["app", "session", "focus"]) document.getElementById(id).replaceChildren();
@@ -2228,14 +2251,18 @@ document.addEventListener("click", (e) => {
       save();
       render();
       return toast(`Plan changed to ${access().tier}`);
-    case "story-start":
-      story.go(Infinity);
-      if (matchMedia("(hover: hover)").matches) $("#name-input").focus({ preventScroll: true }); // a phone would slide its keyboard over the sunrise
-      return;
+    case "story":
+      S.sheet = null;
+      S.story = true;
+      return render();
     case "story-next":
       return story.go(story.at + 1);
     case "story-play":
       return story.toggle();
+    case "story-close":
+      closeStory();
+      render();
+      return $('[data-sheet="settings"]').focus({ preventScroll: true });
     case "demo":
       if (st && !isDemo() && (st.focus.active || st.sessions.some((x) => x.status === "live"))) return toast("Finish your session first, then open the demo.");
       stopFocusHard();
@@ -2670,6 +2697,7 @@ document.addEventListener("submit", (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.sheet) return closeSheet();
+  if (e.key === "Escape" && S.story) return $('[data-act="story-close"]').click();
   // P toggles presenter mode on a laptop (not while typing).
   if ((e.key === "p" || e.key === "P") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest("input, select, textarea") && canFrame()) {
     setPref("frame", !prefs.frame);
@@ -2716,7 +2744,7 @@ if (S.state && "indexedDB" in window) {
 initScroll((y) => {
   scene.scrolled(y);
   story.scrolled(y);
-  if (story.root) scene.refresh(); // with motion off, nothing else moves the water along
+  if (fullPage()) scene.refresh(); // with motion off, nothing else moves the water along
 });
 render();
 requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("ready"))); // from here on, changes may be animated
@@ -2729,7 +2757,7 @@ if (!S.state && !noMotion()) {
   const intro = $(".welcome");
   intro.classList.add("opening");
   intro.addEventListener("animationend", e => {
-    if (e.target.matches(".dock")) intro.classList.remove("opening");
+    if (e.target.matches("form")) intro.classList.remove("opening");
   });
 }
 setInterval(tick, 1000);
