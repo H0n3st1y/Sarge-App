@@ -2,7 +2,7 @@
 // celebrations, sheet dragging and the presenter phone frame. No app state lives here.
 
 const PREFS_KEY = "sarge.prefs";
-const DEFAULTS = { theme: "system", motion: "system", haptics: true, sounds: true, voice: "firm", frame: false };
+const DEFAULTS = { theme: "system", motion: "system", haptics: true, sounds: true, voice: "plain", frame: false };
 const root = document.documentElement;
 const systemReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -15,8 +15,15 @@ function readPrefs() {
   }
 }
 
-// Device settings. They stay on this device and survive demo restarts and new accounts.
+// Device settings. They stay on this device and are not part of a plan backup.
 export const prefs = readPrefs();
+
+// Settings › Erase everything: back to the defaults, with nothing left in storage.
+export function clearPrefs() {
+  Object.assign(prefs, DEFAULTS);
+  localStorage.removeItem(PREFS_KEY);
+  applyPrefs();
+}
 
 export function setPref(key, value) {
   if (!(key in DEFAULTS)) return;
@@ -32,7 +39,8 @@ export function setPref(key, value) {
 export const noMotion = () => prefs.motion === "reduced" || (prefs.motion === "system" && systemReduce.matches);
 export const isDark = () => prefs.theme === "dark" || (prefs.theme === "system" && systemDark.matches);
 // The phone frame only makes sense on a screen wide enough to show it with room around it.
-export const isFramed = () => Boolean(prefs.frame) && window.innerWidth >= 720;
+export const canFrame = () => window.innerWidth >= 720;
+export const isFramed = () => Boolean(prefs.frame) && canFrame();
 
 export function applyPrefs() {
   root.style.colorScheme = prefs.theme === "system" ? "light dark" : prefs.theme;
@@ -233,10 +241,8 @@ export function enableSheetDrag(sheetRoot, close) {
   let dragging = false;
   let startT = 0;
   panel.addEventListener("pointerdown", (e) => {
-    // Drag from the grabber or title, or anywhere once the sheet is scrolled to the top.
-    const handle = e.target.closest(".grabber, .sheet > h2, .sheet-head");
-    if (!handle && (panel.scrollTop > 0 || e.target.closest("input, select, button, a, label, canvas, .hold"))) return;
-    if (!handle) return;
+    // Only the grabber and the title drag, so scrolling and tapping inside a sheet stay normal.
+    if (!e.target.closest(".grabber, .sheet > h2")) return;
     dragging = true;
     startY = e.clientY;
     startT = performance.now();
@@ -247,7 +253,6 @@ export function enableSheetDrag(sheetRoot, close) {
   panel.addEventListener("pointermove", (e) => {
     if (!dragging) return;
     dy = Math.max(0, e.clientY - startY);
-    // Rubber band upward a little, follow the finger downward.
     panel.style.transform = `translateY(${dy}px)`;
     const scrim = sheetRoot.querySelector(".scrim");
     if (scrim) scrim.style.opacity = String(Math.max(0.2, 1 - dy / 400));

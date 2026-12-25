@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'">
   <title>Sarge</title>
-  <meta name="description" content="Other apps plan your day. Sarge makes sure you do it.">
+  <meta name="description" content="Plan your study time, start a focus timer and track your progress.">
   <meta name="theme-color" content="#f6f5ea" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0c130f" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -29,8 +29,8 @@
     <div class="device-bar" aria-hidden="true"><span class="device-time"></span><span class="device-island"></span><span class="device-icons"><i></i><i></i><i></i></span></div>
     <div id="screen">
       <div id="app"></div>
-      <div id="focus"></div>
-      <div id="session"></div>
+      <div id="focus" role="region" aria-label="Focus timer" tabindex="-1"></div>
+      <div id="session" role="region" aria-label="Study session" tabindex="-1"></div>
       <div id="sheet"></div>
       <div id="toast" role="status" aria-live="polite"></div>
     </div>
