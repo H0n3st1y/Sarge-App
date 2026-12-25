@@ -1,3 +1,4 @@
+import * as Study from "./study.js";
 // Sarge app UI. Plain JS modules, no build step. Runs fully offline once installed.
 import {
   MIN, ON_TIME_MIN, dayKey, atTime, addDays, clock, countdown, slipMinutes, isOnTime,
@@ -35,6 +36,7 @@ function load() {
     }
     if (S.state) {
       // Older saves (before the Focus tab) have no focus log or time-lapse list.
+      Study.initialize(S.state);
       S.state.focus ||= newFocus();
       S.state.timelapses ||= [];
       if (S.state.squad) S.state.squad.posts ||= [];
@@ -43,7 +45,16 @@ function load() {
     S.state = null;
   }
 }
+function access() { return Study.entitlement(S.state); }
+function requireFeature(key) {
+  if (access().has(key)) return true;
+  S.sheet = { kind: "upgrade", key };
+  render();
+  return false;
+}
+
 function save() {
+  Study.initialize(S.state);
   try {
     localStorage.setItem(KEY, JSON.stringify(S.state));
     if (S.state.mode === "real") localStorage.removeItem(PERSONAL_KEY);
@@ -1047,7 +1058,12 @@ const sheetWrap = (title, body) => `<div class="scrim" data-act="close-sheet"></
 
 function renderSheet() {
   const sh = typeof S.sheet === "string" ? { kind: S.sheet } : S.sheet;
+  if (sh.kind === "upgrade") return sheetWrap("Sarge Pro · $6.99/month", `
+    <p>${Study.offers[sh.key]}</p>
+    <p class="muted">Preview only. Try Pro with the developer switch in Settings. No charges.</p>
+    <button class="btn primary wide" data-act="close-sheet">Got it</button>`);
   if (sh.kind === "tour") return tourSheet(sh.step);
+  if (sh.kind === "preferences") return sheetWrap("Study settings", preferences());
   if (sh.kind === "settings") return sheetWrap("Settings", settingsSheet());
   if (sh.kind === "name") return sheetWrap("Create a local account", nameSheet());
   if (sh.kind === "task") return sheetWrap("Add a task", taskSheet());
@@ -1119,11 +1135,24 @@ function offlineStatus() {
   return { ok: false, text: "Not saved for offline yet. With internet on, close Sarge and open it again." };
 }
 
+function preferences() {
+  const p = S.state.study;
+  return `<form id="preferences">
+    <label class="field">Breathing pause (seconds)<input name="pauseSec" type="number" min="1" max="60" value="${p.pauseSec}" required></label>
+    <label class="field">Mark missed after (minutes)<input name="missMin" type="number" min="1" max="50" value="${p.missMin}" required></label>
+    <button class="btn primary wide">Save settings</button></form>`;
+}
+
 function settingsSheet() {
   const off = offlineStatus();
   return `<div class="offline ${off.ok ? "ok" : "no"}">${svg(off.ok ? '<path d="M20 6 9 17l-5-5"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>')}<span>${off.text}</span></div>
     ${isDemo() ? `<p class="muted">You're in Jordan's demo. The clock runs from 5:55 PM so Calc starts on its own in 5 minutes.</p>
       <button class="btn primary wide" data-act="demo">Restart Jordan's demo</button>` : ""}
+    <button class="btn wide" data-sheet="preferences">Study settings · ${access().tier}</button>
+    <button class="btn wide" disabled>Stakes (coming soon, 18+)</button>
+    <details><summary>Developer options</summary>
+      <button class="btn wide" data-act="tier">Switch to ${access().tier === "free" ? "Pro" : "Free"} · no payment</button>
+    </details>
     <button class="btn wide" data-act="tour-start">Take the tour</button>
     ${personalPlan ? `<button class="btn primary wide" data-act="return-plan">Return to ${esc(personalPlan.profile.name)}’s plan</button>`
       : `<button class="btn wide" data-sheet="name">${isDemo() ? "Leave demo and create account" : "Start over"}</button>`}
@@ -1291,6 +1320,11 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "tier":
+      st.entitlement.pro = !st.entitlement.pro;
+      save();
+      render();
+      return toast(`Previewing ${access().tier}`);
     case "return-plan": {
       if (!personalPlan) return;
       stopFocusHard();
@@ -1528,6 +1562,15 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target;
+  if (f.id === "preferences") {
+    const data = new FormData(f);
+    const p = S.state.study;
+    p.pauseSec = Number(data.get("pauseSec"));
+    p.missMin = Number(data.get("missMin"));
+    S.sheet = null;
+    save();
+    return render();
+  }
   if (f.id === "name-form") {
     const input = $("#name-input");
     if (!input.value.trim()) {

@@ -1,0 +1,29 @@
+import { MIN, addDays, atTime, dayKey, roundUp, schedule, LOCKDOWN_MS } from "./core.js";
+
+export const limits = {
+  squadMaxMembers: { free: 3, pro: 12 },
+  streakFreezesMax: { free: 1, pro: 2 },
+  estimateHistoryDays: { free: 1, pro: Infinity },
+};
+export const offers = {
+  hard: "Hard Mode keeps scheduled blocks running with a 24-hour switch-off delay.",
+  unlock: "Use a typed sentence for an early exit from Hard Mode.",
+  auto: "Auto-Replan moves missed blocks to the next open slot.",
+  draft: "Draft a day from your tasks, deadlines and study hours.",
+  freezes: "Bank a second streak freeze.",
+  squad: "Study with up to 12 people in a shared block.",
+  history: "Review estimates from previous days.",
+  outfit: "Choose a look for your bear.",
+  design: "Unlock two more Slip Receipt designs.",
+};
+export function entitlement(st) {
+  const tier = st.entitlement?.pro === true ? "pro" : "free";
+  return {
+    tier, has: key => Object.hasOwn(offers, key) && tier === "pro",
+    limit: key => limits[key][tier],
+  };
+}
+export function initialize(st) {
+  st.entitlement ??= { pro: false };
+  st.study ??= { slips: [], checks: [], pauseSec: 5, missMin: 10, morning: "08:00", shutdown: "21:00", seen: {} };
+}
