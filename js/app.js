@@ -445,7 +445,7 @@ function todayView() {
       <li class="row ${s.status}" ${s.status === "live" ? `data-open="${s.id}"` : ""}>
         <time>${clock(s.start).replace(" ", "<small>")}</small></time>
         <span class="subj">${esc(subjectIcon(s.subject))}</span>
-        <div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div>
+        <div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin}&nbsp;min</span></div>
         ${statusPill(s)}
       </li>`).join("")}</ul></div></div>` : ""}
     <div class="ritual-links"><button class="link" data-sheet="morning">Morning plan</button><button class="link" data-sheet="shutdown">Shutdown</button></div>
@@ -471,7 +471,7 @@ function heroCard(s) {
   }
   return `<section class="hero upcoming">
     <div class="hero-kicker">Next up · ${clock(s.start)}</div>
-    <h2>${esc(s.subject)}</h2><p>${esc(s.title)} · ${s.plannedMin} min</p>
+    <h2>${esc(s.subject)}</h2><p>${esc(s.title)} · ${s.plannedMin}&nbsp;min</p>
     <div class="hero-big"><span data-until="${s.start}"></span><small>until auto-start</small></div>
   </section>`;
 }
@@ -515,7 +515,7 @@ function sessionView(s) {
   return `<div class="session">
     <p class="eyebrow">${esc(s.subject)} · ${isOnTime(s.slipMin) ? "started on time" : `started ${s.slipMin} min late`}</p>
     <h1>${esc(s.title)}</h1>
-    ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div>` : `<div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div></div>
+    ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin}&nbsp;min</small></div>` : `<div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin}&nbsp;min</small></div></div>
     ${TL.supported() && !TL.active ? `<button class="btn tl-start" data-act="session-tl" data-id="${s.id}">${svg(CAM_ICON)} Record a time-lapse</button>` : ""}`}
     ${s.slipMin > ON_TIME_MIN && !s.tag ? `<div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip" data-act="tag" data-id="${s.id}" data-tag="${g}">${g}</button>`).join("")}</div></div>` : ""}
     ${groupControls(s)}
@@ -989,7 +989,7 @@ function planView() {
     <div class="section-head"><h2>Coming up</h2></div>
     ${Object.keys(byDay).length ? Object.values(byDay).map(list => `
       <h3 class="day">${new Date(list[0].start).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${committedDay(list[0].start) ? ` <span class="pill soft">Signed</span>` : ""}</h3>
-      <ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div></li>`).join("")}</ul>`).join("") : `<p class="muted">Nothing scheduled yet.</p>`}`;
+      <ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin}&nbsp;min</span></div></li>`).join("")}</ul>`).join("") : `<p class="muted">Nothing scheduled yet.</p>`}`;
 }
 
 /* ---------- Slip Report ---------- */
@@ -1000,11 +1000,13 @@ function reportView() {
   return `
     <p class="eyebrow">This week</p>
     <h1>Slip Report</h1>
-    <button class="btn wide" data-sheet="receipt">Today’s Slip Receipt</button>
-    ${S.state.study.slips.length ? `<details class="panel"><summary>Distraction and exit slips</summary>
-      ${S.state.study.slips.slice().reverse().map(x => `<p>${dayKey(x.timestamp)} · ${clock(x.timestamp)} · ${x.reason} ${esc(x.app)}</p>`).join("")}</details>` : ""}
-    <button class="btn wide" data-sheet="estimates">Honest Estimates</button>
-    ${S.state.sessions.filter(s => s.pending).map(s => `<button class="btn wide" data-act="review" data-id="${s.id}">Check in · ${esc(s.subject)}</button>`).join("")}
+    <div class="report-actions">
+      <button class="btn wide" data-sheet="receipt">Today’s Slip Receipt</button>
+      ${S.state.study.slips.length ? `<details class="panel"><summary>Distraction and exit slips</summary>
+        ${S.state.study.slips.slice().reverse().map(x => `<p>${dayKey(x.timestamp)} · ${clock(x.timestamp)} · ${x.reason} ${esc(x.app)}</p>`).join("")}</details>` : ""}
+      <button class="btn wide" data-sheet="estimates">Honest Estimates</button>
+      ${S.state.sessions.filter(s => s.pending).map(s => `<button class="btn wide" data-act="review" data-id="${s.id}">Check in · ${esc(s.subject)}</button>`).join("")}
+    </div>
     <section class="score">
       <div class="score-num">${r.avgStartGap}<small>min</small></div>
       <p>average start gap</p>
@@ -1228,7 +1230,7 @@ function renderSheet() {
   if (sh.kind === "morning") {
     const list = sessionsOn(today());
     return sheetWrap("Morning plan", `<p class="muted">${list.length ? "Check today’s study blocks." : "Add a task in Plan to schedule your first block."}</p>
-      ${list.map(s => `<div class="block-line"><b>${clock(s.start)}</b> · ${esc(s.title)} · ${s.plannedMin} min
+      ${list.map(s => `<div class="block-line"><div class="morning-block"><b>${clock(s.start)}</b><span>${esc(s.title)}</span><small>${s.plannedMin}&nbsp;min</small></div>
         ${s.status === "upcoming" && !committedDay(s.start) ? `<details><summary>Edit time</summary>
           <form class="edit-block" data-id="${s.id}"><label class="field">Start time<input name="time" type="time" value="${hm(new Date(s.start).getHours(), new Date(s.start).getMinutes())}" required></label>
           <button class="btn">Move block</button></form></details>` : ""}</div>`).join("")}
@@ -1410,7 +1412,7 @@ function taskSheet() {
 function commitSheet() {
   const t = now();
   const list = sessionsOn(dayKey(addDays(t, 1)));
-  return `${list.length ? `<ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div></li>`).join("")}</ul>` : `<p class="muted">Tomorrow has no sessions yet. Add tasks and re-plan first.</p>`}
+  return `${list.length ? `<ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin}&nbsp;min</span></div></li>`).join("")}</ul>` : `<p class="muted">Tomorrow has no sessions yet. Add tasks and re-plan first.</p>`}
     <form id="commit-form">
       <p class="pledge">"I'll start every session on time tomorrow. No moving them, no deleting them."</p>
       <label class="field">Type your name to sign<input id="commit-name" maxlength="30" placeholder="${esc(S.state.profile.name)}" required></label>
