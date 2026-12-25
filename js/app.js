@@ -3,13 +3,15 @@ import {
   MIN, ON_TIME_MIN, dayKey, atTime, addDays, clock, countdown, slipMinutes, isOnTime,
   updateFactor, honestMinutes, schedule, nextRung, isLockedDown, LOCKDOWN_MS, weeklyReport,
   FOCUS_PRESETS, BREAK_PRESET_MIN, fmtMinutes, focusStats, frameInterval, speedLabel, videoSeconds,
-  flexScore, PAIR_BONUS,
+  flexScore, studyRanks,
 } from "./core.js";
 import { demoState } from "./demo.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
 import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
 
 const KEY = "sarge.v1";
+const PERSONAL_KEY = KEY + ".personal";
+let personalPlan = null;
 const TAGS = ["YouTube", "Phone", "Friends", "Games", "Other"];
 const SUBJECT_ICON = { Calc: "∫", Bio: "B", Chem: "C", History: "H", English: "E", Spanish: "S", Physics: "P" };
 
@@ -27,6 +29,10 @@ function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) S.state = JSON.parse(raw);
+    if (S.state?.mode === "demo") {
+      const backup = localStorage.getItem(PERSONAL_KEY);
+      if (backup) personalPlan = JSON.parse(backup);
+    }
     if (S.state) {
       // Older saves (before the Focus tab) have no focus log or time-lapse list.
       S.state.focus ||= newFocus();
@@ -40,11 +46,22 @@ function load() {
 function save() {
   try {
     localStorage.setItem(KEY, JSON.stringify(S.state));
+    if (S.state.mode === "real") localStorage.removeItem(PERSONAL_KEY);
+    return true;
   } catch {
     toast("Couldn't save on this device.");
   }
 }
 function startDemo() {
+  if (S.state?.mode === "real") {
+    if (S.state.sessions.some(s => s.status === "live")) return toast("Finish your session before trying the demo.");
+    try {
+      localStorage.setItem(PERSONAL_KEY, JSON.stringify(S.state));
+      personalPlan = S.state;
+    } catch {
+      return toast("Couldn’t save your plan. Free up space before trying the demo.");
+    }
+  }
   // Jordan's story happens on a Tuesday, so the demo clock runs on this week's Tuesday at 5:55 PM:
   // Calc starts on its own in exactly 5 minutes.
   const day = new Date();
@@ -61,7 +78,7 @@ function startDemo() {
   save();
   render();
 }
-function startReal(name) {
+function startReal(name, showTour) {
   stopFocusHard();
   const keepTL = S.state?.timelapses || [];
   S.state = {
@@ -72,9 +89,11 @@ function startReal(name) {
     focus: newFocus(), timelapses: keepTL,
   };
   S.tab = "plan";
-  S.sheet = null;
-  save();
+  S.sheet = showTour ? { kind: "tour", step: 0, origin: "plan" } : null;
+  const saved = save();
+  window.scrollTo(0, 0);
   render();
+  if (saved && !showTour) toast(`Welcome, ${name}!`);
 }
 
 const isDemo = () => S.state?.mode === "demo";
@@ -138,6 +157,9 @@ function tick() {
 
 function updateLive() {
   const t = now();
+  document.querySelectorAll("[data-expires]").forEach(el => {
+    if (Number(el.dataset.expires) <= t) el.remove();
+  });
   document.querySelectorAll("[data-until]").forEach((el) => (el.textContent = countdown(Number(el.dataset.until) - t)));
   document.querySelectorAll("[data-since]").forEach((el) => (el.textContent = `${countdown(t - Number(el.dataset.since))} late`));
   document.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = clock(t)));
@@ -192,11 +214,56 @@ const TABS = [
 const svg = (paths, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"><path d="M14 33 50 12l36 21" stroke="#487f5a"/><path d="M14 60 50 39l36 21" stroke="#82a07f"/><path d="M14 87 50 66l36 21" stroke="#bacdb8"/></g></svg>`;
 
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const settle = "cubic-bezier(.2,.8,.2,1)";
+
+function updateSheet(markup) {
+  const root = $("#sheet");
+  const panel = $(".sheet", root);
+  $("#app").inert = Boolean(markup);
+  if (!markup && panel && !reducedMotion.matches) {
+    if (root.inert) return;
+    root.inert = true;
+    $(".scrim", root).animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
+    const slide = panel.animate([{ transform: getComputedStyle(panel).transform }, { transform: "translateY(100%)" }],
+      { duration: 200, easing: "ease-in", fill: "forwards" });
+    slide.onfinish = () => {
+      // A new sheet may have opened during dismissal.
+      if (root.contains(panel)) root.replaceChildren();
+    };
+    return;
+  }
+  root.classList.toggle("replacing", Boolean(panel && !root.inert && markup));
+  root.inert = false;
+  root.innerHTML = markup;
+  const dialog = $(".tour", root)?.closest(".sheet");
+  if (dialog) {
+    dialog.tabIndex = -1;
+    dialog.focus({ preventScroll: true });
+  }
+}
+
+function animateNavigation(previous, fromWelcome) {
+  if (reducedMotion.matches || (!previous && !fromWelcome)) return;
+  const delta = TABS.findIndex(([key]) => key === S.tab) - TABS.findIndex(([key]) => key === previous);
+  if (!delta && !fromWelcome) return;
+  const timing = { duration: 310, easing: settle };
+  $(".screen").animate([
+    { opacity: 0, transform: fromWelcome ? "translateY(16px)" : `translateX(${Math.sign(delta) * 20}px)` },
+    { opacity: 1, transform: "none" }
+  ], timing);
+  if (!fromWelcome) {
+    $(".tab-indicator").animate([{ transform: `translateX(${-delta * 100}%)` }, { transform: "none" }], timing);
+  }
+}
+
 function render() {
   const app = $("#app");
+  const previous = $(".tab.on")?.dataset.tab;
+  const fromWelcome = Boolean($(".welcome"));
   if (!S.state) {
-    app.innerHTML = welcome();
-    $("#sheet").innerHTML = S.sheet === "name" ? sheetWrap("Start your own plan", nameSheet()) : "";
+    if (!fromWelcome) app.innerHTML = welcome();
+    updateSheet(S.sheet === "name" ? sheetWrap("Create a local account", nameSheet()) : "");
     return;
   }
   const views = { today: todayView, focus: focusView, plan: planView, report: reportView, squad: squadView };
@@ -208,14 +275,15 @@ function render() {
     </header>
     <main class="screen">${views[S.tab]()}</main>
     <nav class="tabbar" aria-label="Sarge">
-      ${TABS.map(([k, label, p]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ""}>${svg(p)}<span>${label}</span></button>`).join("")}
+      ${TABS.map(([k, label, p]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ""}>${S.tab === k ? '<span class="tab-indicator" aria-hidden="true"></span>' : ""}${svg(p)}<span>${label}</span></button>`).join("")}
     </nav>`;
   const s = S.state.sessions.find((x) => x.id === S.sessionOpen && x.status === "live");
   $("#session").innerHTML = s ? sessionView(s) : "";
   const fa = S.state.focus.active;
   $("#focus").innerHTML = fa ? focusScreen(fa) : "";
   document.body.classList.toggle("in-session", Boolean(s || fa));
-  $("#sheet").innerHTML = S.sheet ? renderSheet() : "";
+  updateSheet(S.sheet ? renderSheet() : "");
+  animateNavigation(previous, fromWelcome);
   TL.attach($("[data-cam-slot]"));
   mountPlayer();
   updateLive();
@@ -223,14 +291,23 @@ function render() {
 
 function welcome() {
   return `<main class="welcome">
-    <div class="welcome-mark">${LOGO}</div>
-    <h1>Sarge</h1>
-    <p class="tagline">Other apps plan your day.<br>Sarge makes sure you do it.</p>
-    <div class="stack">
-      <button class="btn primary big" data-act="demo">See Jordan's Tuesday</button>
-      <button class="btn big" data-sheet="name">Start my own plan</button>
+    <div class="brand">${LOGO} Sarge</div>
+    <div class="intro">
+      <h1>Study on schedule.</h1>
+      <p class="tagline">Set your deadlines. Sarge plans your study time and starts each session.</p>
     </div>
-    <p class="fine">Works offline. Your plan stays on this phone.</p>
+    <section class="sample">
+      <div class="hero upcoming">
+        <div class="hero-kicker">Sample session · 6:00 PM</div>
+        <h2>Calculus</h2>
+        <div class="hero-big"><span>05:00</span><small>until auto-start</small></div>
+      </div>
+    </section>
+    <div class="stack">
+      <button class="btn primary big" data-sheet="name">Create account</button>
+      <button class="btn big" data-act="demo">Try Jordan’s demo</button>
+      <p class="fine">Works offline. Your plan stays on this device.</p>
+    </div>
   </main>`;
 }
 
@@ -244,6 +321,29 @@ function statusPill(s) {
   return `<span class="pill soft">Starts <b data-until="${s.start}"></b></span>`;
 }
 
+const crown = svg('<path d="M3 6l5 4 4-7 4 7 5-4-2 11H5zM6 21h12"/>', "i crown");
+
+function rankLink(t) {
+  const minutes = flexScore(S.state.focus.log, t).totalMin;
+  const me = S.state.squad && studyRanks(S.state.squad, minutes).find(m => m.you);
+  if (!me) return `<button class="link rank-link" data-tab="focus" aria-label="Focus time in the last seven days">FLEX · ${fmtMinutes(minutes)}</button>`;
+  return `<button class="link rank-link" data-tab="squad" aria-label="Your FLEX rank is ${me.rank}. View Squad">
+    ${me.top ? crown : ""} FLEX #${me.rank} <span aria-hidden="true">›</span></button>`;
+}
+
+function squadInvite(t) {
+  const post = S.state.squad?.posts?.find(p => p.type === "pairup" && !p.response &&
+    p.who !== S.state.profile.name && p.at <= t && p.data.startAt > t && dayKey(p.data.startAt) === today());
+  if (!post) return "";
+  const { subject, startAt, min } = post.data;
+  return `<aside class="invite" data-expires="${startAt}">
+    <span class="avatar">${esc(post.who[0])}</span>
+    <div><strong>${esc(post.who)} invited you</strong><small>${esc(subject)} · ${clock(startAt)} · ${min} min</small></div>
+    <button class="btn primary small" data-act="pair-join" data-id="${esc(post.id)}">Join</button>
+    <button class="icon-btn" aria-label="Dismiss invite" data-act="invite-dismiss" data-id="${esc(post.id)}">×</button>
+  </aside>`;
+}
+
 function todayView() {
   const t = now();
   const list = sessionsOn(today());
@@ -255,18 +355,22 @@ function todayView() {
   const d = new Date(t);
   return `
     <p class="eyebrow">${d.toLocaleDateString("en-US", isDemo() ? { weekday: "long" } : { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
-    <h1>Today</h1>
+    <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>
+    ${squadInvite(t)}
+    ${!list.length ? `<section class="hero done"><h2>No sessions today</h2><p>Add an assignment to schedule study time around your deadlines.</p><button class="btn primary wide" data-tab="plan">Plan your week</button><button class="btn wide" data-tab="focus">Start a focus block</button></section>` : ""}
+    ${list.length ? `<div class="agenda"><div>
     ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">All done</div><h2>Nothing left today.</h2><p>Your evening is free. Want extra reps?</p><button class="btn wide" data-tab="focus">Start a focus block</button></section>`}
-    ${locked ? `<div class="commit-strip">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')}<span>Signed ${esc(signedLabel())}. Today's plan can't be moved.</span></div>` : ""}
+    ${locked ? `<div class="commit-strip">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')}<span>Plan locked · Signed ${esc(signedLabel())}</span></div>` : ""}
+    </div><div>
     <div class="section-head"><h2>Today's plan</h2><span>${list.filter((s) => s.status === "done").length} of ${list.length} done</span></div>
-    ${list.length ? `<ul class="plan">${list.map((s) => `
+    <ul class="plan">${list.map((s) => `
       <li class="row ${s.status}" ${s.status === "live" ? `data-open="${s.id}"` : ""}>
         <time>${clock(s.start).replace(" ", "<small>")}</small></time>
         <span class="subj">${esc(subjectIcon(s.subject))}</span>
         <div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div>
         ${statusPill(s)}
-      </li>`).join("")}</ul>` : `<div class="empty"><p>No sessions today.</p><button class="btn" data-tab="plan">Plan your week</button></div>`}
-    ${hint ? `<div class="tip"><b>Honest Estimates</b><span>${esc(hint[0])} runs ${Math.round((hint[1] - 1) * 100)}% longer than you plan, so Sarge plans ${esc(hint[0])} longer${hint[0] === "Bio" && bio ? `: a 50 minute chapter gets ${honestMinutes(50, bio)}` : ""}.</span></div>` : ""}`;
+      </li>`).join("")}</ul></div></div>` : ""}
+    ${hint ? `<div class="tip"><b>Honest Estimates</b><span>${esc(hint[0])} takes about ${Math.round((hint[1] - 1) * 100)}% longer than estimated. ${hint[0] === "Bio" && bio ? `Sarge sets aside ${honestMinutes(50, bio)} minutes for a 50-minute chapter.` : "Sarge adds that time to your plan."}</span></div>` : ""}`;
 }
 
 function heroCard(s) {
@@ -286,10 +390,10 @@ function heroCard(s) {
       <button class="btn big" data-open="${s.id}">Open session</button>
     </section>`;
   }
-  return `<section class="hero">
+  return `<section class="hero upcoming">
     <div class="hero-kicker">Next up · ${clock(s.start)}</div>
     <h2>${esc(s.subject)}</h2><p>${esc(s.title)} · ${s.plannedMin} min</p>
-    <div class="hero-big"><span data-until="${s.start}"></span><small>until it starts on its own</small></div>
+    <div class="hero-big"><span data-until="${s.start}"></span><small>until auto-start</small></div>
   </section>`;
 }
 
@@ -433,15 +537,14 @@ function focusDone(a) {
   return `<div class="session focus-done">
     <p class="eyebrow">${a.completed ? "Focus complete" : "Ended early"} · ${esc(a.subject)}</p>
     <h1>${mins ? fmtMinutes(mins) : "Under a minute"} of ${esc(a.subject)}</h1>
-    ${a.partner ? `<p class="pair-line"><span class="duo"><span class="avatar">${esc(S.state.profile.name.charAt(0))}</span><span class="avatar">${esc(a.partner.charAt(0))}</span></span>Paired with ${esc(a.partner)} · <b>+${Math.round(mins * (PAIR_BONUS - 1))} flex</b></p>`
-      : mins && S.state.squad ? `<p class="pair-nudge">Pair next time. This block would have scored <b>+${Math.round(mins * (PAIR_BONUS - 1))}</b> more flex.</p>` : ""}
+    ${a.partner ? `<p class="pair-line"><span class="duo"><span class="avatar">${esc(S.state.profile.name.charAt(0))}</span><span class="avatar">${esc(a.partner.charAt(0))}</span></span>Paired with ${esc(a.partner)}</p>` : ""}
     <div class="stats wide-stats">
       <div><b>${mins}</b><span>min focused</span></div>
       <div><b>${a.away.count}</b><span>times left</span></div>
       <div><b>${focusStats(S.state.focus.log, now()).streak}</b><span>day streak</span></div>
     </div>
     ${a.saving ? `<div class="tl-saving">Saving your time-lapse…</div>` : tl ? playerCard(tl) + exportArea(tl.id) : TL.supported() ? `<p class="session-note">Turn on Time-lapse next time and Sarge turns this block into a 30 second video.</p>` : ""}
-    ${S.state.squad && mins ? `<button class="btn wide post-btn" data-act="post-open" data-type="${a.partner ? "paired" : "flex"}">${svg(POST_ICON)} ${a.partner ? `Post that you paired with ${esc(a.partner)}` : "Flex it to your Squad"}</button>` : ""}
+    ${S.state.squad && mins ? `<button class="btn wide post-btn" data-act="post-open" data-type="${a.partner ? "paired" : "flex"}">${svg(POST_ICON)} ${a.partner ? `Post that you paired with ${esc(a.partner)}` : "Share with Squad"}</button>` : ""}
     <div class="session-actions">
       <button class="btn" data-act="focus-break">${BREAK_PRESET_MIN} min break</button>
       <button class="btn primary" data-act="focus-close">Done</button>
@@ -805,16 +908,14 @@ function ago(at) {
   if (m < 24 * 60) return `${Math.round(m / 60)}h`;
   return new Date(at).toLocaleDateString("en-US", { weekday: "short" });
 }
-const n0 = (x) => Math.round(x).toLocaleString("en-US");
 
-// Focus setup: who are you pairing with? Solo is allowed, but the nudge shows what it costs.
+// Focus setup: who are you pairing with? Solo and paired minutes count equally.
 function pairRow(p) {
   const sq = S.state.squad;
   if (!sq) return "";
   const mates = sq.members.filter((m) => !m.you);
-  const bonus = p.min ? Math.round(p.min * (PAIR_BONUS - 1)) : null;
   return `<div class="pair-pick">
-    <div class="pair-head"><b>Pair up</b><span>${p.partner ? `Paired minutes count ${PAIR_BONUS}x on your Flex score.` : bonus ? `Going solo. Pair up for +${bonus} flex on this block.` : `Paired minutes count ${PAIR_BONUS}x on your Flex score.`}</span></div>
+    <div class="pair-head"><b>Pair up</b><span>Solo and paired time count equally.</span></div>
     <div class="chips left">
       <button class="chip ${!p.partner ? "on" : ""}" data-act="pref-partner" data-name="">Solo</button>
       ${mates.map((m) => `<button class="chip ${p.partner === m.name ? "on" : ""}" data-act="pref-partner" data-name="${esc(m.name)}"><span class="avatar mini">${esc(m.name.charAt(0))}</span>${esc(m.name)}</button>`).join("")}
@@ -828,12 +929,11 @@ function flexStrip() {
   if (!fx.totalMin) return "";
   return `<section class="flex-card">
     <div class="flex-top">
-      <div><span class="eyebrow">Flex score · this week</span><div class="flex-num">${n0(fx.score)}</div></div>
-      ${S.state.squad ? `<button class="btn small" data-act="post-open" data-type="flex">${svg(POST_ICON)} Flex it</button>` : ""}
+      <div><span class="eyebrow">Focus · last 7 days</span><div class="flex-num">${fmtMinutes(fx.totalMin)}</div></div>
+      ${S.state.squad ? `<button class="btn small" data-act="post-open" data-type="flex">${svg(POST_ICON)} Share</button>` : ""}
     </div>
     <div class="split"><i style="width:${fx.pairShare}%"></i></div>
     <div class="split-legend"><span><b class="dot paired"></b>${fmtMinutes(fx.pairedMin)} paired</span><span><b class="dot solo"></b>${fmtMinutes(fx.soloMin)} solo</span></div>
-    ${fx.missed ? `<p class="flex-nudge">Your solo time left <b>+${n0(fx.missed)}</b> flex on the table. Paired minutes count ${PAIR_BONUS}x.</p>` : `<p class="flex-nudge">Every minute paired this week. That's the move.</p>`}
   </section>`;
 }
 
@@ -843,16 +943,16 @@ function postCard(post, preview = false) {
   let body = "";
   if (post.type === "flex") {
     const share = d.weekMin ? Math.round((d.pairedMin / d.weekMin) * 100) : 0;
-    body = `<div class="post-flex"><div class="flex-num">${n0(d.score)}<small>flex</small></div>
+    body = `<div class="post-flex"><div class="flex-num">${fmtMinutes(d.weekMin)}<small>focused</small></div>
       <div class="split"><i style="width:${share}%"></i></div>
-      <p>${fmtMinutes(d.weekMin)} focused this week · <b>${fmtMinutes(d.pairedMin)} paired</b>${d.streak ? ` · ${d.streak}-day streak` : ""}</p></div>`;
+      <p>Last 7 days · <b>${fmtMinutes(d.pairedMin)} paired</b>${d.streak ? ` · ${d.streak}-day streak` : ""}</p></div>`;
   } else if (post.type === "pairup") {
     body = `<div class="post-pairup"><p class="post-big">Who's in? ${esc(d.subject)}, ${d.min} min.</p>
-      <p>${clock(d.startAt)}${dayKey(d.startAt) !== today() ? ` ${new Date(d.startAt).toLocaleDateString("en-US", { weekday: "short" })}` : ""} · counts ${PAIR_BONUS}x for both of you</p>
-      ${!you && !preview ? `<button class="btn primary small" data-act="pair-join" data-id="${post.id}">Pair with ${esc(post.who)}</button>` : ""}</div>`;
+      <p>${clock(d.startAt)}${dayKey(d.startAt) !== today() ? ` ${new Date(d.startAt).toLocaleDateString("en-US", { weekday: "short" })}` : ""}</p>
+      ${!you && !preview && d.startAt > now() ? `<button class="btn primary small" data-expires="${d.startAt}" data-act="pair-join" data-id="${post.id}">${post.response === "joined" ? "Open Focus" : "Pair with " + esc(post.who)}</button>` : ""}</div>`;
   } else {
     body = `<div class="post-paired"><span class="duo big"><span class="avatar">${esc(post.who.charAt(0))}</span><span class="avatar">${esc(d.partner.charAt(0))}</span></span>
-      <div><p class="post-big">${esc(post.who)} + ${esc(d.partner)}</p><p>${d.min} min of ${esc(d.subject)} together · <b>+${Math.round(d.min * (PAIR_BONUS - 1))} flex each</b></p></div></div>`;
+      <div><p class="post-big">${esc(post.who)} + ${esc(d.partner)}</p><p>${d.min} min of ${esc(d.subject)} together</p></div></div>`;
   }
   return `<article class="post ${post.type} ${preview ? "preview" : ""}">
     <header><span class="avatar ${you ? "me" : ""}">${esc(post.who.charAt(0))}</span><b>${esc(post.who)}${you ? " (you)" : ""}</b><span class="pill ${post.type === "flex" ? "live" : post.type === "pairup" ? "warn" : "good"}">${POST_LABEL[post.type]}</span><time>${preview ? "preview" : ago(post.at)}</time></header>
@@ -896,8 +996,7 @@ function postSheet() {
     </div>
     <div class="chips left pair-len">${FOCUS_PRESETS.map((m) => `<button class="chip ${post.data.min === m ? "on" : ""}" data-act="pair-len" data-min="${m}">${m} min</button>`).join("")}</div>` : ""}
     ${post ? postCard(post, true) : `<p class="muted">Pair up for a block first, then post it here.</p>`}
-    ${type === "flex" && post.data.pairedMin < post.data.weekMin ? `<p class="muted">Paired minutes count ${PAIR_BONUS}x. Post a Pair up to raise your next flex.</p>` : ""}
-    <p class="muted">${S.state.squad?.sample ? "Sample squad: your post shows in the feed here, but nothing is sent." : "Posts need accounts, coming after the pilot."}</p>
+    <p class="muted">${S.state.squad?.sample ? "Sample squad: your post shows in the feed here, but nothing is sent." : "Posting requires an online squad."}</p>
     <button class="btn primary wide" data-act="post-send" ${post ? "" : "disabled"}>Post to Squad</button>`;
 }
 
@@ -906,28 +1005,31 @@ function squadView() {
   if (!sq) {
     return `<p class="eyebrow">Squad</p><h1>Squad</h1>
       ${flexStrip()}
-      <div class="empty"><p>Squads let friends see your slips, pair up for focus blocks, and flex their hours. They need accounts, which come after the pilot.</p></div>`;
+      <div class="empty"><p>Your study time stays on this device. Try Jordan’s demo in Settings to see squad invites and FLEX rankings.</p></div>`;
   }
   const t = now();
   const me = weeklyReport(S.state.history, t).avgStartGap;
   const fx = flexScore(S.state.focus.log, t);
   const members = sq.members.map((m) => (m.you ? { ...m, avgGap: me } : m)).sort((a, b) => a.avgGap - b.avgGap);
-  const flexBoard = sq.members.map((m) => (m.you ? { ...m, flex: fx.score, pairedMin: fx.pairedMin } : m)).sort((a, b) => (b.flex || 0) - (a.flex || 0));
+  const flexBoard = studyRanks(sq, fx.totalMin);
   const posts = [...(sq.posts || [])].sort((a, b) => b.at - a.at);
   return `
     <p class="eyebrow">Squad</p>
     <h1>Your Squad</h1>
-    <div class="sample-note">Sample squad for the demo. Real squads need accounts, coming after the pilot. Nothing here is sent anywhere.</div>
+    <div class="sample-note">Sample squad. Posts and invites stay on this device.</div>
     <div class="post-actions">
       <button class="btn primary" data-act="post-open" data-type="pairup">${svg('<circle cx="9" cy="8" r="3.5"/><circle cx="16.5" cy="9" r="2.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 3v4M17 5h4"/>')} Pair up</button>
       <button class="btn" data-act="post-open" data-type="flex">${svg(POST_ICON)} Flex</button>
     </div>
-    ${posts.length ? `<div class="posts">${posts.map((x) => postCard(x)).join("")}</div>` : ""}
     <section class="panel">
-      <h2>Flex score this week</h2>
-      <p class="muted board-note">Paired minutes count ${PAIR_BONUS}x. Pair more, flex more.</p>
-      <ol class="board">${flexBoard.map((m, i) => `<li class="${m.you ? "you" : ""}"><span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span><span class="who">${esc(m.name)}${m.you ? " (you)" : ""}</span><span class="streak">${fmtMinutes(m.pairedMin || 0)} paired</span><b>${n0(m.flex || 0)}</b></li>`).join("")}</ol>
+      <h2>FLEX · Top Studier</h2>
+      <p class="muted board-note">Most focus time in the last 7 days. Every minute counts equally.</p>
+      <ol class="board">${flexBoard.map(m => `<li class="${m.you ? "you" : ""} ${m.top ? "champion" : ""}">
+        <span class="rank">${m.rank}</span><span class="avatar">${esc(m.name.charAt(0))}</span>
+        <span class="who">${esc(m.name)}${m.you ? " (you)" : ""}${m.top ? crown + "<small>Top Studier</small>" : ""}</span>
+        <b>${fmtMinutes(m.minutes)}</b></li>`).join("")}</ol>
     </section>
+    ${posts.length ? `<div class="posts">${posts.map((x) => postCard(x)).join("")}</div>` : ""}
     <section class="panel">
       <h2>Lowest start gap this week</h2>
       <ol class="board">${members.map((m, i) => `<li class="${m.you ? "you" : ""}"><span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span><span class="who">${esc(m.name)}${m.you ? " (you)" : ""}</span><span class="streak">${m.streak ? `${m.streak}-day streak` : ""}</span><b>${m.avgGap} min</b></li>`).join("")}</ol>
@@ -945,8 +1047,9 @@ const sheetWrap = (title, body) => `<div class="scrim" data-act="close-sheet"></
 
 function renderSheet() {
   const sh = typeof S.sheet === "string" ? { kind: S.sheet } : S.sheet;
+  if (sh.kind === "tour") return tourSheet(sh.step);
   if (sh.kind === "settings") return sheetWrap("Settings", settingsSheet());
-  if (sh.kind === "name") return sheetWrap("Start your own plan", nameSheet());
+  if (sh.kind === "name") return sheetWrap("Create a local account", nameSheet());
   if (sh.kind === "task") return sheetWrap("Add a task", taskSheet());
   if (sh.kind === "commit") return sheetWrap("Sign tomorrow's plan", commitSheet());
   if (sh.kind === "ladder") return sheetWrap(ladderTitle(sh.rung), ladderSheet(sh));
@@ -975,10 +1078,37 @@ function focusEarlySheet() {
     <button class="btn ghost wide" data-act="focus-end-now">End it now</button>`;
 }
 
+const tour = [
+  ["plan", "Plan your first session", "Tap Add task and enter a deadline and a time estimate. Sarge fits study blocks around your other tasks."],
+  ["today", "Know when to start", "Check Today for your next countdown. Keep Sarge open so the session can start, then tap I’m on it when you begin."],
+  ["focus", "Study on your own time", "Pick a subject and a timer length, or choose Open. Camera recording is optional."],
+  ["report", "See what slowed you down", "Slip Report compares planned and actual start times. Look for distractions that keep coming up."],
+  ["squad", "Track your FLEX rank", "In the demo, tap your rank on Today to see the squad. The crown goes to whoever focused the longest over seven days. Solo and paired minutes count equally."],
+];
+
+function tourSheet(step) {
+  const [tab, title, copy] = tour[step];
+  const last = step === tour.length - 1;
+  return sheetWrap(title, `<div class="tour">
+    <div class="tour-step">${svg(TABS.find(([key]) => key === tab)[2])} ${step + 1} of ${tour.length}</div>
+    <p>${esc(copy)}</p>
+    <div class="tour-actions">
+      <button class="link" data-act="tour-end">Skip tour</button>
+      ${step ? '<button class="btn" data-act="tour-back">Back</button>' : ""}
+      <button class="btn primary" data-act="${last ? "tour-end" : "tour-next"}">${last ? "Done" : "Next"}</button>
+    </div>
+  </div>`);
+}
+
 function nameSheet() {
-  return `<form id="name-form"><label class="field">Your first name<input id="name-input" maxlength="30" autocomplete="given-name" required></label>
-    <p class="muted">Everything stays on this phone. No account.</p>
-    <button class="btn primary wide" type="submit">Start</button></form>`;
+  return `<form id="name-form">
+    <p class="muted">Your name and plan are saved in this browser only. Clearing site data removes them.</p>
+    ${S.state?.mode === "real" ? '<p class="reset-warning">Creating a new account replaces your current plan and study history.</p>' : ""}
+    <label class="field">First name<input id="name-input" maxlength="30" autocomplete="given-name" placeholder="Your name" required></label>
+    <label class="tour-opt"><input type="checkbox" id="show-tour" checked> Show me around</label>
+    <button class="btn primary wide" type="submit">Create account</button>
+    <button class="btn ghost wide" type="button" data-act="close-sheet">Cancel</button>
+  </form>`;
 }
 
 // Shown in Settings so you can check on the iPhone, before going into airplane mode,
@@ -994,13 +1124,15 @@ function settingsSheet() {
   return `<div class="offline ${off.ok ? "ok" : "no"}">${svg(off.ok ? '<path d="M20 6 9 17l-5-5"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>')}<span>${off.text}</span></div>
     ${isDemo() ? `<p class="muted">You're in Jordan's demo. The clock runs from 5:55 PM so Calc starts on its own in 5 minutes.</p>
       <button class="btn primary wide" data-act="demo">Restart Jordan's demo</button>` : ""}
-    <button class="btn wide" data-sheet="name">${isDemo() ? "Leave demo and start my own plan" : "Start over"}</button>
+    <button class="btn wide" data-act="tour-start">Take the tour</button>
+    ${personalPlan ? `<button class="btn primary wide" data-act="return-plan">Return to ${esc(personalPlan.profile.name)}’s plan</button>`
+      : `<button class="btn wide" data-sheet="name">${isDemo() ? "Leave demo and create account" : "Start over"}</button>`}
     ${!isDemo() ? `<button class="btn wide" data-act="demo">Try Jordan's demo</button>` : ""}
     <details class="whats-built"><summary>What works in this version</summary>
       <ul>
         <li>Plans, auto-starting sessions, the Slip Tracker, Honest Estimates, Hard Commitment and the Slip Report all run on this phone, offline.</li>
         <li>The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.</li>
-        <li>The Squad is sample data. Real squads need accounts.</li>
+        <li>The Squad is sample data. Real squads require online accounts.</li>
         <li>Sessions start when Sarge is open. Background reminders need the native app.</li>
       </ul></details>
     <button class="btn ghost wide" data-act="close-sheet">Close</button>`;
@@ -1055,7 +1187,7 @@ function ladderSheet({ rung, id }) {
     const who = S.state.squad?.members.filter((m) => !m.you).map((m) => m.name).join(", ");
     return `${rungDots}<p class="big-copy">If you quit now, your Squad sees:</p>
       <div class="alert-preview"><b>${esc(S.state.profile.name)}</b> quit ${esc(s.subject)} ${Math.max(1, Math.round((now() - (s.actualStart || s.start)) / MIN))} min in.</div>
-      <p class="muted">${who ? `Goes to ${esc(who)}.` : "Squads need accounts."}${S.state.squad?.sample ? " Sample squad: nothing is actually sent." : ""}</p>
+      <p class="muted">${who ? `Goes to ${esc(who)}.` : "Squads require online accounts."}${S.state.squad?.sample ? " Sample squad: nothing is actually sent." : ""}</p>
       <button class="btn primary wide" data-act="stay">Keep going</button>
       <button class="btn ghost wide" data-act="bail" data-id="${id}">Quit and tell my Squad</button>`;
   }
@@ -1066,7 +1198,7 @@ function ladderSheet({ rung, id }) {
 function shareSheet() {
   const r = weeklyReport(S.state.history, now());
   return `<div class="share-card">${LOGO}<b>${esc(S.state.profile.name)}'s week</b><div class="score-num">${r.avgStartGap}<small>min</small></div><span>average start gap · ${r.onTimeRate}% on time</span></div>
-    <p class="muted">${S.state.squad?.sample ? "Sample squad: this shows how sharing works. Nothing is sent." : "Sharing needs accounts, coming after the pilot."}</p>
+    <p class="muted">${S.state.squad?.sample ? "Sample squad: this shows how sharing works. Nothing is sent." : "Sharing requires an online squad."}</p>
     <button class="btn primary wide" data-act="close-sheet">Done</button>`;
 }
 
@@ -1159,9 +1291,35 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "return-plan": {
+      if (!personalPlan) return;
+      stopFocusHard();
+      personalPlan.timelapses = st.timelapses;
+      S.state = personalPlan;
+      personalPlan = null;
+      S.tab = "today";
+      S.sessionOpen = null;
+      S.sheet = null;
+      save();
+      render();
+      tick();
+      return;
+    }
+    case "tour-start":
+    case "tour-next":
+    case "tour-back": {
+      const origin = act === "tour-start" ? S.tab : S.sheet.origin;
+      const step = act === "tour-start" ? 0 : S.sheet.step + (act === "tour-next" ? 1 : -1);
+      S.sheet = { kind: "tour", step, origin };
+      S.tab = tour[step][0];
+      window.scrollTo(0, 0);
+      return render();
+    }
     case "demo":
       return startDemo();
+    case "tour-end":
     case "close-sheet":
+      if (S.sheet?.kind === "tour") S.tab = S.sheet.origin;
       S.sheet = null;
       return render();
     case "checkin": {
@@ -1252,15 +1410,22 @@ document.addEventListener("click", (e) => {
       window.scrollTo(0, 0);
       return toast(st.squad.sample ? "Posted to your sample squad. Nothing is sent." : "Posted.");
     }
+    case "invite-dismiss":
     case "pair-join": {
       const post = st.squad?.posts.find((x) => x.id === id);
-      if (!post) return;
+      if (!post || post.type !== "pairup" || post.data.startAt <= now()) return render();
+      post.response = act === "invite-dismiss" ? "dismissed" : "joined";
+      if (act === "invite-dismiss") {
+        save();
+        render();
+        return toast("Invite hidden. You can still join from Squad.");
+      }
       Object.assign(st.focus.prefs, { partner: post.who, subject: post.data.subject, min: post.data.min });
       S.tab = "focus";
       save();
       render();
       window.scrollTo(0, 0);
-      return toast(`Paired with ${post.who}. Start when you're both ready.`);
+      return toast(`Focus set up with ${post.who}. Start at ${clock(post.data.startAt)}.`);
     }
     case "pref-cam":
       st.focus.prefs.camera = !st.focus.prefs.camera;
@@ -1363,7 +1528,14 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target;
-  if (f.id === "name-form") return startReal($("#name-input").value.trim());
+  if (f.id === "name-form") {
+    const input = $("#name-input");
+    if (!input.value.trim()) {
+      input.focus();
+      return toast("Enter your first name.");
+    }
+    return startReal(input.value.trim(), $("#show-tour").checked);
+  }
   if (f.id === "task-form") {
     const [y, m, d] = $("#task-due").value.split("-").map(Number);
     S.state.tasks.push({ id: `t-${Math.random().toString(36).slice(2, 9)}`, title: $("#task-title").value.trim(), subject: $("#task-subject").value, estimateMin: Number($("#task-min").value), due: new Date(y, m - 1, d, 23, 59).getTime(), done: false });
@@ -1384,6 +1556,7 @@ document.addEventListener("submit", (e) => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.sheet) {
+    if (S.sheet.kind === "tour") S.tab = S.sheet.origin;
     S.sheet = null;
     render();
   }
@@ -1420,6 +1593,13 @@ if (S.state && "indexedDB" in window) {
   }).catch(() => {});
 }
 render();
+if (!S.state && !reducedMotion.matches) {
+  const intro = $(".welcome");
+  intro.classList.add("opening");
+  intro.addEventListener("animationend", e => {
+    if (e.target.matches(".stack")) intro.classList.remove("opening");
+  });
+}
 setInterval(tick, 1000);
 tick();
 // Offline support: cache the app on first visit (needs HTTPS, or localhost while testing).

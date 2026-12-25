@@ -218,9 +218,6 @@ export const videoSeconds = (frameCount, fps = TL_FPS) => Math.round((frameCount
 
 /* ---------------- pairing + flex posts ---------------- */
 
-// Paired focus (you and a Squad member on the same block) counts 1.5x on the Flex score.
-// Hours stay honest: the score is labeled as a score, and real minutes are always shown next to it.
-export const PAIR_BONUS = 1.5;
 export const POST_TYPES = ["flex", "pairup", "paired"];
 
 export function flexScore(log, now) {
@@ -233,10 +230,22 @@ export function flexScore(log, now) {
     soloMin,
     pairedMin,
     totalMin: total,
-    score: Math.round(soloMin + pairedMin * PAIR_BONUS),
+    score: total,
     pairShare: total ? Math.round((pairedMin / total) * 100) : 0,
-    // What the score would be if the solo time had been paired: the nudge to pair more.
-    missed: Math.round(soloMin * (PAIR_BONUS - 1)),
     partners: [...new Set(week.filter((f) => f.partner).map((f) => f.partner))],
   };
+}
+
+// Earlier sample squads stored weighted scores. Prefer their published study time.
+export function studyRanks(squad, myMinutes) {
+  const rows = squad.members.map(m => {
+    const posted = squad.posts?.find(p => p.type === "flex" && p.who === m.name);
+    const legacy = Math.max(0, (m.flex || 0) - Math.round((m.pairedMin || 0) / 2));
+    const minutes = m.you ? myMinutes : m.weekMin ?? posted?.data.weekMin ?? legacy;
+    return { ...m, minutes };
+  }).sort((a, b) => b.minutes - a.minutes);
+  return rows.map(m => ({
+    ...m, rank: rows.findIndex(row => row.minutes === m.minutes) + 1,
+    top: m.minutes > 0 && m.minutes === rows[0].minutes,
+  }));
 }

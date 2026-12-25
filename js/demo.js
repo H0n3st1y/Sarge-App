@@ -45,7 +45,7 @@ export function demoState(now) {
 
   // How long each subject's blocks really ran. Bio runs long, which is the Honest Estimates story.
   const focusLen = { Bio: 65, Calc: 55, Chem: 50, History: 45 };
-  // Jordan studies Calc with Maya and Chem with Ethan some days. Paired blocks count 1.5x on the Flex score.
+  // Jordan studies Calc with Maya and Chem with Ethan some days.
   const pairedWith = { Calc: "Maya", Chem: "Ethan" };
 
   // Most recent Sunday at 8:14 PM: when Jordan's motivated self signed for today.
@@ -84,15 +84,15 @@ export function demoState(now) {
     squad: {
       sample: true,
       members: [
-        { name: "Maya", avgGap: 3, streak: 9, flex: 1180, pairedMin: 420 },
+        { name: "Maya", avgGap: 3, streak: 9, weekMin: 860, pairedMin: 420 },
         { name: "Jordan", avgGap: 6, streak: 4, you: true },
-        { name: "Ethan", avgGap: 9, streak: 2, flex: 610, pairedMin: 90 },
-        { name: "Priya", avgGap: 14, streak: 0, flex: 455, pairedMin: 160 },
+        { name: "Ethan", avgGap: 9, streak: 2, weekMin: 565, pairedMin: 90 },
+        { name: "Priya", avgGap: 14, streak: 0, weekMin: 375, pairedMin: 160 },
       ],
       // Posts in the Squad feed. Sample data, labeled on screen.
       posts: [
         { id: "p-demo-1", type: "pairup", who: "Ethan", at: t(17, 40), data: { subject: "Spanish", startAt: t(19, 0), min: 50 } },
-        { id: "p-demo-2", type: "flex", who: "Maya", at: t(16, 10), data: { weekMin: 860, pairedMin: 420, score: 1180, streak: 9 } },
+        { id: "p-demo-2", type: "flex", who: "Maya", at: t(16, 10), data: { weekMin: 860, pairedMin: 420, score: 860, streak: 9 } },
         { id: "p-demo-3", type: "paired", who: "Priya", at: t(21, 0, -1), data: { partner: "Maya", subject: "Chem", min: 50 } },
       ],
       feed: [

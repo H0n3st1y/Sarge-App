@@ -167,9 +167,9 @@ test("speed and length labels", () => {
 });
 
 /* ---------------- pairing + flex ---------------- */
-import { flexScore, PAIR_BONUS } from "../js/core.js";
+import { flexScore, studyRanks } from "../js/core.js";
 
-test("flex score counts paired minutes 1.5x and shows what solo time missed", () => {
+test("FLEX counts solo and paired minutes equally over seven days", () => {
   const log = [
     { start: atTime(now, 15, 0), focusMin: 50, subject: "Calc", partner: "Maya" },
     { start: atTime(now, 16, 0), focusMin: 40, subject: "Bio" },
@@ -177,13 +177,11 @@ test("flex score counts paired minutes 1.5x and shows what solo time missed", ()
     { start: atTime(addDays(now, -10), 16, 0), focusMin: 500, subject: "Calc", partner: "Maya" }, // last week
   ];
   const f = flexScore(log, now);
-  assert.equal(PAIR_BONUS, 1.5);
   assert.equal(f.pairedMin, 80);
   assert.equal(f.soloMin, 40);
   assert.equal(f.totalMin, 120);
-  assert.equal(f.score, 160); // 40 + 80 * 1.5
+  assert.equal(f.score, 120);
   assert.equal(f.pairShare, 67);
-  assert.equal(f.missed, 20);
   assert.deepEqual(f.partners, ["Maya", "Ethan"]);
   assert.equal(flexScore([], now).score, 0);
 });
@@ -191,4 +189,13 @@ test("flex score counts paired minutes 1.5x and shows what solo time missed", ()
 test("demo has some paired focus to flex", () => {
   const f = flexScore(demoState(now).focus.log, now);
   assert.ok(f.pairedMin > 0 && f.soloMin > 0);
+});
+
+test("Top Studier shares ties and requires positive minutes", () => {
+  const squad = { members: [{ you: true }, { weekMin: 60 }, { weekMin: 30 }] };
+  const ranks = studyRanks(squad, 60);
+  assert.deepEqual(ranks.map(m => m.rank), [1, 1, 3]);
+  assert.deepEqual(ranks.map(m => m.top), [true, true, false]);
+  assert.equal(studyRanks({ members: [{ you: true }] }, 0)[0].top, false);
+  assert.equal(studyRanks(squad, 61)[0].you, true);
 });
