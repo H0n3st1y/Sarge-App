@@ -20,6 +20,12 @@ test("every painting has its picture, its motion map and a credit", () => {
   }
 });
 
+test("the first screen tells its story in paintings we have", () => {
+  const used = [...file("js/landing.js").toString().matchAll(/art: "(\w+)"/g)].map((m) => m[1]);
+  assert.equal(new Set(used).size, 6);
+  for (const name of used) assert.ok(PAINTINGS[name], name);
+});
+
 test("the strip of small pictures has one tile per painting", () => {
   assert.deepEqual(webpSize(file("art/thumbs.webp")), [Object.keys(PAINTINGS).length * 216, 264]);
 });

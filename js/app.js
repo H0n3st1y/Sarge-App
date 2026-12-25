@@ -11,8 +11,9 @@ import {
 import { demoStart, demoState } from "./demo.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
 import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
-import { prefs, setPref, clearPrefs, noMotion, isDark, canFrame, isFramed, scrollY, scrollToTop, initScroll, setShore, reveal, haptic, celebrate, enableSheetDrag } from "./ui.js";
+import { prefs, setPref, clearPrefs, noMotion, isDark, canFrame, isFramed, scrollY, scrollToTop, initScroll, setShore, setDigits, reveal, haptic, celebrate, enableSheetDrag } from "./ui.js";
 import { Scene, PAINTINGS, skyArt, skyColor, preload } from "./scene.js";
+import { landing, Story } from "./landing.js";
 
 const KEY = "sarge.v1";
 const DEMO_KEY = KEY + ".demo"; // Jordan's demo has a slot of its own, so it never touches a plan
@@ -202,24 +203,13 @@ function tick() {
   } else updateLive();
 }
 
-// Lexend's digits have different widths, so a running clock would shuffle sideways every second.
-// Each digit gets a box of the same width, and screen readers get the whole time as one label.
-// A digit that changed rises into place like a bubble while the old one drifts off. The rest stay still.
+// Screen readers get the whole time as one label.
 function setTimer(el, text) {
-  const was = el.getAttribute("aria-label");
-  if (was === text) return;
+  if (el.getAttribute("aria-label") === text) return;
   el.setAttribute("role", "timer");
   el.setAttribute("aria-label", text);
   el.classList.toggle("long", text.length > 5);
-  el.replaceChildren(...[...text].map((ch, i) => {
-    if (!/\d/.test(ch)) return ch;
-    const box = document.createElement("i"), digit = document.createElement("i");
-    box.className = "digit";
-    digit.textContent = ch;
-    box.append(digit);
-    if (was?.length === text.length && was[i] !== ch) box.dataset.was = was[i];
-    return box;
-  }));
+  setDigits(el, text);
 }
 
 function updateLive() {
@@ -483,7 +473,8 @@ function coverScene(s, fa) {
 function scenery() {
   const layer = $("#session > .session") || $("#focus > .session");
   const header = $(".vista");
-  if (!layer && !header) return;
+  const landed = $(".welcome");
+  if (!layer && !header && !landed) return;
   const want = { scroll: scrollY(), view: isFramed() ? $("#screen").clientHeight : window.innerHeight, still: noMotion(), dark: isDark() };
   if (layer) {
     Object.assign(want, { full: true }, coverScene(runningSession(), S.state.focus.active));
@@ -509,6 +500,8 @@ function scenery() {
         want.timer = { left, right: left + digits.offsetWidth, top: digits.offsetTop, bottom: digits.offsetTop + digits.offsetHeight };
       }
     }
+  } else if (landed) {
+    Object.assign(want, { full: true }, story.view());
   } else {
     const words = $(".vista-main", header);
     const heading = words.previousElementSibling;
@@ -519,9 +512,9 @@ function scenery() {
       shade: words.offsetTop + parseFloat(getComputedStyle(words).paddingTop),
     });
   }
-  if (PAINTINGS[prefs.scenery]) want.art = prefs.scenery;
+  if (PAINTINGS[prefs.scenery] && !landed) want.art = prefs.scenery;
   scene.show(want, [...(layer || $("#app")).querySelectorAll("[data-boat]")]);
-  setShore(layer ? Infinity : want.shore, skyColor(want.art));
+  setShore(want.full ? Infinity : want.shore, skyColor(want.art));
   if (isFramed()) {
     backdrop ||= new Scene($("#backdrop"));
     backdrop.show({ art: want.art, full: true, level: want.level, pan: want.pan, pace: want.pace, view: window.innerHeight, still: want.still, dark: true });
@@ -616,10 +609,12 @@ function render() {
     app.inert = Boolean(popup);
     updateSheet(popup);
     drawBears();
+    story.open($(".welcome"));
     showScenery();
     settleFocus(mark);
     return;
   }
+  story.close();
   const views = { today: todayView, focus: focusView, plan: planView, report: reportView, squad: squadView };
   const s = runningSession();
   const fa = S.state.focus.active;
@@ -662,25 +657,18 @@ function render() {
   settleFocus(mark, s ? $("#session") : fa ? $("#focus") : null);
 }
 
-function welcome() {
-  return `<main class="welcome">
-    <header class="vista" data-art="merced">
-      <div class="brand">${LOGO} Sarge<button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg(GEAR)}</button></div>
-      <div class="vista-main intro">
-        <h1>Make time to study.</h1>
-        <p class="tagline">Add a deadline and Sarge finds time for it. Ready now? Start a focus timer whenever you like.</p>
-      </div>
-    </header>
-    <div class="boat" data-boat=".93">${BOAT("proud")}</div>
-    <form class="stack" id="name-form">
-      <label class="field">First name<input id="name-input" maxlength="30" autocomplete="given-name" placeholder="Your name" required></label>
-      <label class="tour-opt"><input type="checkbox" id="show-tour"> Give me a quick tour</label>
-      <button class="btn primary big" type="submit">Get started</button>
-      <button class="btn big" type="button" data-act="demo">Try Jordan’s demo</button>
-      <p class="fine">Your plan is saved in this browser on this device.</p>
-    </form>
-  </main>`;
-}
+// The first screen. js/landing.js tells it as a story, and the scenery follows along.
+const welcome = () => landing({ logo: LOGO, gear: svg(GEAR), boat: BOAT(), marks: gauge });
+const story = new Story({
+  show(from) {
+    if (from) scene.drop(scene.point(...from));
+    scenery();
+  },
+  mood(boat, mood) {
+    $("canvas", boat).dataset.bear = mood;
+    drawBears();
+  },
+});
 
 /* ---------- Today ---------- */
 
@@ -2240,6 +2228,14 @@ document.addEventListener("click", (e) => {
       save();
       render();
       return toast(`Plan changed to ${access().tier}`);
+    case "story-start":
+      story.go(Infinity);
+      if (matchMedia("(hover: hover)").matches) $("#name-input").focus({ preventScroll: true }); // a phone would slide its keyboard over the sunrise
+      return;
+    case "story-next":
+      return story.go(story.at + 1);
+    case "story-play":
+      return story.toggle();
     case "demo":
       if (st && !isDemo() && (st.focus.active || st.sessions.some((x) => x.status === "live"))) return toast("Finish your session first, then open the demo.");
       stopFocusHard();
@@ -2717,7 +2713,11 @@ if (S.state && "indexedDB" in window) {
     ids.filter((k) => !keep.has(k)).forEach((k) => deleteFrames(k).catch(() => {}));
   }).catch(() => {});
 }
-initScroll((y) => scene.scrolled(y));
+initScroll((y) => {
+  scene.scrolled(y);
+  story.scrolled(y);
+  if (story.root) scene.refresh(); // with motion off, nothing else moves the water along
+});
 render();
 requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("ready"))); // from here on, changes may be animated
 preload();
@@ -2729,7 +2729,7 @@ if (!S.state && !noMotion()) {
   const intro = $(".welcome");
   intro.classList.add("opening");
   intro.addEventListener("animationend", e => {
-    if (e.target.matches(".stack")) intro.classList.remove("opening");
+    if (e.target.matches(".dock")) intro.classList.remove("opening");
   });
 }
 setInterval(tick, 1000);

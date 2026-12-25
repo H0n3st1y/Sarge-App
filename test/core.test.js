@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { slipMinutes, isOnTime, updateFactor, honestMinutes, schedule, nextRung, isLockedDown, weeklyReport, atTime, addDays, MIN, countdown } from "../js/core.js";
-import { demoStart, demoState } from "../js/demo.js";
-import { settleStreak } from "../js/study.js";
+import { demoStart, demoState, tonight } from "../js/demo.js";
+import { daily, settleStreak } from "../js/study.js";
 
 const now = new Date(2027, 1, 9, 17, 55).getTime(); // Tuesday Feb 9 2027, 5:55 PM
 const window = { startH: 15, startM: 30, endH: 22, endM: 0 };
@@ -91,6 +91,14 @@ test("demo day matches the pitch script", () => {
   assert.equal(countdown(by("Calc").start - now), "05:00");
   assert.equal(weeklyReport(s.history, now).avgStartGap, 6); // Slip Report: 6 min average start gap
   assert.equal(s.factors.Bio, 1.3); // chapter 7 took 65 minutes, not 50
+});
+
+test("the first screen shows the receipt Jordan ends the demo with", () => {
+  const st = demoState(now);
+  const calc = st.sessions.find((s) => s.subject === "Calc");
+  Object.assign(calc, { status: "done", slipMin: 0, actualStart: calc.start, actualEnd: calc.start + 50 * MIN });
+  st.focus.log.push({ start: calc.actualStart, end: calc.actualEnd, focusMin: 50, subject: "Calc", sessionId: calc.id });
+  assert.deepEqual({ ...daily(st, atTime(now, 21, 0)), date: "Tuesday" }, tonight);
 });
 
 test("demo always opens on this week's Tuesday at 5:55 PM", () => {
