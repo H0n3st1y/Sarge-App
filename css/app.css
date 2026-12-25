@@ -511,3 +511,5 @@ button:disabled { opacity: .55; cursor: default; }
 .bear-preview { display: block; margin: auto; }
 .study-summary small { display: block; color: var(--muted); font-size: 13px; }
 .study-summary .link { white-space: nowrap; }
+
+#receipt { display: block; margin: 12px auto; width: min(100%, 36dvh, 340px); border-radius: 18px; }

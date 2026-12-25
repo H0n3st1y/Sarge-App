@@ -311,6 +311,8 @@ function render() {
   updateSheet(S.sheet ? renderSheet() : "");
   document.querySelectorAll("[data-bear]").forEach(canvas =>
     Art.bear(canvas.getContext("2d"), 0, 0, 6, canvas.dataset.bear, selected("outfit")));
+  const card = $("#receipt");
+  if (card) Art.draw(card, Study.daily(S.state, now()), selected("outfit"), selected("design"));
   animateNavigation(previous, fromWelcome);
   TL.attach($("[data-cam-slot]"));
   mountPlayer();
@@ -945,6 +947,7 @@ function reportView() {
   return `
     <p class="eyebrow">This week</p>
     <h1>Slip Report</h1>
+    <button class="btn wide" data-sheet="receipt">Today’s Slip Receipt</button>
     ${S.state.study.slips.length ? `<details class="panel"><summary>Distraction and exit slips</summary>
       ${S.state.study.slips.slice().reverse().map(x => `<p>${dayKey(x.timestamp)} · ${clock(x.timestamp)} · ${x.reason} ${esc(x.app)}</p>`).join("")}</details>` : ""}
     <button class="btn wide" data-sheet="estimates">Honest Estimates</button>
@@ -1118,6 +1121,13 @@ function squadView() {
 
 const sheetWrap = (title, body) => `<div class="scrim" data-act="close-sheet"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grabber"></div><h2>${esc(title)}</h2>${body}</section>`;
 
+function receiptView() {
+  const data = Study.daily(S.state, now());
+  return `<canvas id="receipt" width="900" height="1080" role="img" aria-label="${data.finished} of ${data.planned} finished, ${data.slips} slips, longest focus ${data.longest} min, bear ${data.mood}"></canvas>
+    <div class="chips">${Art.designs.map((v, i) => `<button class="chip ${(selected("design") || "Forest") === v ? "on" : ""}" data-act="design" data-value="${v}">${v}${i ? " · Pro" : ""}</button>`).join("")}</div>
+    <button class="btn primary wide" data-act="receipt-share">Share or save PNG</button>`;
+}
+
 function renderSheet() {
   const sh = typeof S.sheet === "string" ? { kind: S.sheet } : S.sheet;
   if (sh.kind === "unlock") {
@@ -1129,6 +1139,7 @@ function renderSheet() {
       <button class="btn wide">End block</button>
       <button type="button" class="btn primary wide" data-act="close-sheet">Stay</button></form>`);
   }
+  if (sh.kind === "receipt") return sheetWrap("Slip Receipt", receiptView());
   if (sh.kind === "wardrobe") return sheetWrap("Bear outfits", `<canvas class="bear-preview" data-bear="${Study.daily(S.state, now()).mood}" width="120" height="120"></canvas>
     ${["Classic", "Beanie", "Scarf", "Crown"].map((v, i) => `<button class="btn wide" data-act="outfit" data-value="${v}">${v}${i ? " · Pro" : ""}${(selected("outfit") || "Classic") === v ? " ✓" : ""}</button>`).join("")}
     <button class="btn primary wide" data-act="close-sheet">Done</button>`);
@@ -1418,6 +1429,13 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "receipt-share":
+      return Art.share($("#receipt")).catch(() => toast("Couldn’t save the image. Try again."));
+    case "design":
+      if (el.dataset.value !== "Forest" && !requireFeature("design")) return;
+      st.study.design = el.dataset.value;
+      save();
+      return render();
     case "outfit":
       if (el.dataset.value !== "Classic" && !requireFeature("outfit")) return;
       st.study.outfit = el.dataset.value;
