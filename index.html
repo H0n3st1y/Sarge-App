@@ -6,8 +6,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; manifest-src 'self'">
   <title>Sarge</title>
   <meta name="description" content="Other apps plan your day. Sarge makes sure you do it.">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#0f1712" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f6f5ea" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0c130f" media="(prefers-color-scheme: dark)">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -16,14 +16,26 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="preload" href="fonts/lexend-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
-  <div id="app"></div>
-  <div id="focus"></div>
-  <div id="session"></div>
-  <div id="sheet"></div>
-  <div id="toast" role="status" aria-live="polite"></div>
+  <aside class="stage" aria-hidden="true">
+    <svg class="stage-mark" viewBox="0 0 100 100"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"><path d="M14 33 50 12l36 21"/><path d="M14 60 50 39l36 21"/><path d="M14 87 50 66l36 21"/></g></svg>
+    <p class="stage-kicker">Live demo</p>
+    <p class="stage-line">Other apps plan your day.<br><b>Sarge makes sure you do it.</b></p>
+  </aside>
+  <div id="device">
+    <div class="device-bar" aria-hidden="true"><span class="device-time"></span><span class="device-island"></span><span class="device-icons"><i></i><i></i><i></i></span></div>
+    <div id="screen">
+      <div id="app"></div>
+      <div id="focus"></div>
+      <div id="session"></div>
+      <div id="sheet"></div>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <span class="device-home" aria-hidden="true"></span>
+  </div>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

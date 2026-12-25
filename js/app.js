@@ -8,6 +8,7 @@ import {
 import { demoState } from "./demo.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
 import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
+import { prefs, setPref, noMotion, isFramed, scrollToTop, initScroll, reveal, haptic, celebrate, enableSheetDrag, applyPrefs } from "./ui.js";
 
 const KEY = "sarge.v1";
 const PERSONAL_KEY = KEY + ".personal";
@@ -91,7 +92,7 @@ function startReal(name, showTour) {
   S.tab = "plan";
   S.sheet = showTour ? { kind: "tour", step: 0, origin: "plan" } : null;
   const saved = save();
-  window.scrollTo(0, 0);
+  scrollToTop();
   render();
   if (saved && !showTour) toast(`Welcome, ${name}!`);
 }
@@ -199,6 +200,8 @@ function finishSession(s, t, auto) {
     toast("Time-lapse saved. It's in Focus.");
   });
   if (S.sessionOpen === s.id) S.sessionOpen = null;
+  celebrate();
+  haptic(30);
   toast(auto ? `${s.subject} done. Nice.` : `${s.subject} done in ${actual} min.`);
 }
 
@@ -214,28 +217,61 @@ const TABS = [
 const svg = (paths, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
 const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"><path d="M14 33 50 12l36 21" stroke="#487f5a"/><path d="M14 60 50 39l36 21" stroke="#82a07f"/><path d="M14 87 50 66l36 21" stroke="#bacdb8"/></g></svg>`;
 
-const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 const settle = "cubic-bezier(.2,.8,.2,1)";
+const PAGE_TITLES = { today: "Today", focus: "Focus", plan: "Plan", report: "Slip Report", squad: "Squad" };
+const MASCOT = (cls = "") => `<img class="mascot ${cls}" src="img/shiba.png" alt="" width="64" height="69">`;
+// Big chevron watermark behind hero cards: the three stripes of the Sarge mark.
+const HERO_ART = `<svg class="hero-art" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 33 50 12l36 21"/><path d="M14 60 50 39l36 21"/><path d="M14 87 50 66l36 21"/></svg>`;
+
+// Settings › Sergeant voice. Same rules, different delivery.
+const VOICE = {
+  gentle: { nudge: "Hang in there.", friction: "Sure you want to stop?", squad: "Your Squad will see this.", lockdown: "Taking a break from quitting.", early: "Almost there.", late: "No stress. Start when you can.", ontime: "Right on time. Nice.", slip: (m) => `${m} minute slip noted. You're here now.`, stay: "Glad you stayed." },
+  firm: { nudge: "Sarge says no.", friction: "Still want out?", squad: "Your Squad will know.", lockdown: "Lockdown.", early: "Sarge says finish it.", late: "The slip clock is running.", ontime: "On time. Logged.", slip: (m) => `${m} minute slip logged.`, stay: "Good. Back to it." },
+  drill: { nudge: "Negative. Sit back down.", friction: "You call that quitting? Prove it.", squad: "The whole Squad hears about this.", lockdown: "Lockdown. No exits.", early: "Did I say stop?", late: "Clock's running, recruit. Move.", ontime: "On the dot. That's how it's done.", slip: (m) => `${m} minutes late. It's on the record.`, stay: "That's what I like to hear. Back to work." },
+};
+const voice = () => VOICE[prefs.voice] || VOICE.firm;
+
+const wideQuery = window.matchMedia("(min-width: 960px)");
+const isWide = () => wideQuery.matches && !isFramed();
+
+function closeSheet() {
+  if (S.sheet?.kind === "tour") S.tab = S.sheet.origin;
+  S.sheet = null;
+  S.confirmReset = false;
+  render();
+}
 
 function updateSheet(markup) {
   const root = $("#sheet");
   const panel = $(".sheet", root);
   $("#app").inert = Boolean(markup);
-  if (!markup && panel && !reducedMotion.matches) {
+  if (!markup && panel && !noMotion()) {
     if (root.inert) return;
     root.inert = true;
-    $(".scrim", root).animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" });
-    const slide = panel.animate([{ transform: getComputedStyle(panel).transform }, { transform: "translateY(100%)" }],
-      { duration: 200, easing: "ease-in", fill: "forwards" });
+    $(".scrim", root).animate([{ opacity: getComputedStyle($(".scrim", root)).opacity }, { opacity: 0 }], { duration: 220, fill: "forwards" });
+    const from = getComputedStyle(panel).transform;
+    const to = isWide() ? "translate(-50%, -46%) scale(.96)" : "translateY(100%)";
+    const slide = panel.animate([{ transform: from, opacity: 1 }, { transform: to, opacity: isWide() ? 0 : 1 }],
+      { duration: 240, easing: "cubic-bezier(.4,0,.8,.4)", fill: "forwards" });
     slide.onfinish = () => {
       // A new sheet may have opened during dismissal.
       if (root.contains(panel)) root.replaceChildren();
     };
     return;
   }
-  root.classList.toggle("replacing", Boolean(panel && !root.inert && markup));
+  const scroll = panel?.scrollTop || 0;
+  const same = panel && markup && panel.getAttribute("aria-label") === /aria-label="([^"]*)"/.exec(markup)?.[1];
+  root.classList.toggle("replacing", Boolean(panel && !root.inert && markup && !same));
   root.inert = false;
   root.innerHTML = markup;
+  const next = $(".sheet", root);
+  if (next && same) {
+    // Re-rendering the same sheet (a toggle in Settings, say): keep it still and keep its scroll.
+    next.style.animation = "none";
+    $(".scrim", root).style.animation = "none";
+    next.scrollTop = scroll;
+  }
+  if (next && !isWide()) enableSheetDrag(root, closeSheet);
   const dialog = $(".tour", root)?.closest(".sheet");
   if (dialog) {
     dialog.tabIndex = -1;
@@ -244,18 +280,22 @@ function updateSheet(markup) {
 }
 
 function animateNavigation(previous, fromWelcome) {
-  if (reducedMotion.matches || (!previous && !fromWelcome)) return;
+  if (noMotion() || (!previous && !fromWelcome)) return false;
   const delta = TABS.findIndex(([key]) => key === S.tab) - TABS.findIndex(([key]) => key === previous);
-  if (!delta && !fromWelcome) return;
-  const timing = { duration: 310, easing: settle };
-  $(".screen").animate([
-    { opacity: 0, transform: fromWelcome ? "translateY(16px)" : `translateX(${Math.sign(delta) * 20}px)` },
-    { opacity: 1, transform: "none" }
-  ], timing);
+  if (!delta && !fromWelcome) return false;
+  const screen = $(".screen");
+  // Children rise in one after another, then the class comes off so later renders stay still.
+  [...screen.children].forEach((el, i) => el.style.setProperty("--i", Math.min(i, 9)));
+  screen.classList.add("enter");
+  setTimeout(() => screen.classList.remove("enter"), 1100);
   if (!fromWelcome) {
-    $(".tab-indicator").animate([{ transform: `translateX(${-delta * 100}%)` }, { transform: "none" }], timing);
+    const axis = isWide() ? "Y" : "X";
+    $(".tab-indicator")?.animate([{ transform: `translate${axis}(${-delta * 100}%)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1.1)" });
   }
+  return true;
 }
+
+const GEAR = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
 
 function render() {
   const app = $("#app");
@@ -263,19 +303,21 @@ function render() {
   const fromWelcome = Boolean($(".welcome"));
   if (!S.state) {
     if (!fromWelcome) app.innerHTML = welcome();
-    updateSheet(S.sheet === "name" ? sheetWrap("Create a local account", nameSheet()) : "");
+    updateSheet(S.sheet === "name" ? sheetWrap("Create a local account", nameSheet()) : S.sheet === "settings" ? settingsPage() : "");
     return;
   }
   const views = { today: todayView, focus: focusView, plan: planView, report: reportView, squad: squadView };
+  app.dataset.tab = S.tab;
   app.innerHTML = `
     <header class="top">
-      <div class="brand">${LOGO}<span>Sarge</span></div>
+      <div class="brand">${LOGO}<span>Sarge</span><b class="top-title" aria-hidden="true">${PAGE_TITLES[S.tab]}</b></div>
       ${isDemo() ? `<button class="demo-pill" data-sheet="settings">Demo · ${esc(S.state.profile.name)}</button>` : ""}
-      <button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')}</button>
+      <button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg(GEAR)}</button>
     </header>
     <main class="screen">${views[S.tab]()}</main>
     <nav class="tabbar" aria-label="Sarge">
       ${TABS.map(([k, label, p]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ""}>${S.tab === k ? '<span class="tab-indicator" aria-hidden="true"></span>' : ""}${svg(p)}<span>${label}</span></button>`).join("")}
+      <button class="rail-foot" data-act="pref-toggle" data-k="frame"><b>Presenter mode <span class="kbd">P</span></b>Show Sarge in a phone for projecting</button>
     </nav>`;
   const s = S.state.sessions.find((x) => x.id === S.sessionOpen && x.status === "live");
   $("#session").innerHTML = s ? sessionView(s) : "";
@@ -283,7 +325,8 @@ function render() {
   $("#focus").innerHTML = fa ? focusScreen(fa) : "";
   document.body.classList.toggle("in-session", Boolean(s || fa));
   updateSheet(S.sheet ? renderSheet() : "");
-  animateNavigation(previous, fromWelcome);
+  const navigated = animateNavigation(previous, fromWelcome);
+  reveal($(".screen"), navigated);
   TL.attach($("[data-cam-slot]"));
   mountPlayer();
   updateLive();
@@ -291,18 +334,27 @@ function render() {
 
 function welcome() {
   return `<main class="welcome">
-    <div class="brand">${LOGO} Sarge</div>
+    <div class="brand">${LOGO} Sarge<button class="icon-btn" data-sheet="settings" aria-label="Settings" style="margin-left:auto">${svg(GEAR)}</button></div>
     <div class="intro">
-      <h1>Study on schedule.</h1>
-      <p class="tagline">Set your deadlines. Sarge plans your study time and starts each session.</p>
+      <p class="eyebrow">Other apps plan your day.</p>
+      <h1>Sarge makes sure you <em>do it.</em></h1>
+      <p class="tagline">Add what's due. Sarge plans your study time, starts each session on its own, and logs every late start so tomorrow's plan is more honest.</p>
     </div>
-    <section class="sample">
+    <section class="sample" aria-label="Sample session">
       <div class="hero upcoming">
+        ${HERO_ART}
         <div class="hero-kicker">Sample session · 6:00 PM</div>
         <h2>Calculus</h2>
+        <p>Problem set 3.4 · 50 min</p>
         <div class="hero-big"><span>05:00</span><small>until auto-start</small></div>
       </div>
     </section>
+    <ol class="steps" aria-label="How it works">
+      <li><b>Plan</b>around deadlines</li>
+      <li><b>Start</b>on its own</li>
+      <li><b>Track</b>every slip</li>
+      <li><b>Learn</b>real times</li>
+    </ol>
     <div class="stack">
       <button class="btn primary big" data-sheet="name">Create account</button>
       <button class="btn big" data-act="demo">Try Jordan’s demo</button>
@@ -328,7 +380,7 @@ function rankLink(t) {
   const me = S.state.squad && studyRanks(S.state.squad, minutes).find(m => m.you);
   if (!me) return `<button class="link rank-link" data-tab="focus" aria-label="Focus time in the last seven days">FLEX · ${fmtMinutes(minutes)}</button>`;
   return `<button class="link rank-link" data-tab="squad" aria-label="Your FLEX rank is ${me.rank}. View Squad">
-    ${me.top ? crown : ""} FLEX #${me.rank} <span aria-hidden="true">›</span></button>`;
+    ${me.top ? crown : `<span class="chevrons" aria-hidden="true"><i></i><i></i></span>`} FLEX #${me.rank} <span aria-hidden="true">›</span></button>`;
 }
 
 function squadInvite(t) {
@@ -357,40 +409,40 @@ function todayView() {
     <p class="eyebrow">${d.toLocaleDateString("en-US", isDemo() ? { weekday: "long" } : { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
     <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>
     ${squadInvite(t)}
-    ${!list.length ? `<section class="hero done"><h2>No sessions today</h2><p>Add an assignment to schedule study time around your deadlines.</p><button class="btn primary wide" data-tab="plan">Plan your week</button><button class="btn wide" data-tab="focus">Start a focus block</button></section>` : ""}
+    ${!list.length ? `<section class="hero done">${MASCOT()}<h2>No sessions today</h2><p>Add an assignment to schedule study time around your deadlines.</p><button class="btn primary wide" data-tab="plan">Plan your week</button><button class="btn wide" data-tab="focus">Start a focus block</button></section>` : ""}
     ${list.length ? `<div class="agenda"><div>
-    ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">All done</div><h2>Nothing left today.</h2><p>Your evening is free. Want extra reps?</p><button class="btn wide" data-tab="focus">Start a focus block</button></section>`}
+    ${next ? heroCard(next) : `<section class="hero done">${MASCOT()}<div class="hero-kicker">All done</div><h2>Nothing left today.</h2><p>Your evening is free. Want extra reps?</p><button class="btn wide" data-tab="focus">Start a focus block</button></section>`}
     ${locked ? `<div class="commit-strip">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')}<span>Plan locked · Signed ${esc(signedLabel())}</span></div>` : ""}
     </div><div>
     <div class="section-head"><h2>Today's plan</h2><span>${list.filter((s) => s.status === "done").length} of ${list.length} done</span></div>
-    <ul class="plan">${list.map((s) => `
+    <ul class="plan timeline">${list.map((s) => `
       <li class="row ${s.status}" ${s.status === "live" ? `data-open="${s.id}"` : ""}>
         <time>${clock(s.start).replace(" ", "<small>")}</small></time>
         <span class="subj">${esc(subjectIcon(s.subject))}</span>
         <div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div>
         ${statusPill(s)}
       </li>`).join("")}</ul></div></div>` : ""}
-    ${hint ? `<div class="tip"><b>Honest Estimates</b><span>${esc(hint[0])} takes about ${Math.round((hint[1] - 1) * 100)}% longer than estimated. ${hint[0] === "Bio" && bio ? `Sarge sets aside ${honestMinutes(50, bio)} minutes for a 50-minute chapter.` : "Sarge adds that time to your plan."}</span></div>` : ""}`;
+    ${hint ? `<div class="tip" data-reveal><b>Honest Estimates</b><span>${esc(hint[0])} takes about ${Math.round((hint[1] - 1) * 100)}% longer than estimated. ${hint[0] === "Bio" && bio ? `Sarge sets aside ${honestMinutes(50, bio)} minutes for a 50-minute chapter.` : "Sarge adds that time to your plan."}</span></div>` : ""}`;
 }
 
 function heroCard(s) {
   if (s.status === "live" && !s.actualStart) {
-    return `<section class="hero alert" data-open="${s.id}">
+    return `<section class="hero alert" data-open="${s.id}">${HERO_ART}
       <div class="hero-kicker">${esc(s.subject)} started on its own at ${clock(s.start)}</div>
       <h2>You're <span data-since="${s.start}"></span></h2>
-      <p>The slip clock is running.</p>
+      <p>${esc(voice().late)}</p>
       <button class="btn primary big" data-act="checkin" data-id="${s.id}">I'm on it</button>
     </section>`;
   }
   if (s.status === "live") {
-    return `<section class="hero live" data-open="${s.id}">
+    return `<section class="hero live" data-open="${s.id}">${HERO_ART}
       <div class="hero-kicker">In session</div>
       <h2>${esc(s.subject)}</h2><p>${esc(s.title)}</p>
       <div class="hero-big"><span data-until="${sessionEnd(s)}"></span><small>left</small></div>
       <button class="btn big" data-open="${s.id}">Open session</button>
     </section>`;
   }
-  return `<section class="hero upcoming">
+  return `<section class="hero upcoming">${HERO_ART}
     <div class="hero-kicker">Next up · ${clock(s.start)}</div>
     <h2>${esc(s.subject)}</h2><p>${esc(s.title)} · ${s.plannedMin} min</p>
     <div class="hero-big"><span data-until="${s.start}"></span><small>until auto-start</small></div>
@@ -465,6 +517,7 @@ function focusView() {
   return `
     <p class="eyebrow">Focus Timer</p>
     <h1>Focus</h1>
+    <div class="two-col"><div>
     <section class="focus-setup">
       <label class="field">What are you working on?<select id="focus-subject">${subjects.map((x) => `<option ${x === p.subject ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
       <div class="seg" role="group" aria-label="Focus length">
@@ -481,19 +534,21 @@ function focusView() {
       </button>
       <button class="btn primary big" data-act="focus-start">Start ${p.min ? `${p.min} min` : "open"} focus${p.partner ? ` with ${esc(p.partner)}` : ""}</button>
     </section>
+    </div><div>
 
     <div class="tiles">
       <div><b>${fmtMinutes(f.todayMin)}</b><span>today</span></div>
-      <div><b>${f.streak}<small> day${f.streak === 1 ? "" : "s"}</small></b><span>streak</span></div>
+      <div data-reveal><b><em data-count="${f.streak}">${f.streak}</em><small> day${f.streak === 1 ? "" : "s"}</small></b><span>streak</span></div>
       <div><b>${fmtMinutes(f.weekMin)}</b><span>this week</span></div>
     </div>
     ${flexStrip()}
-    <section class="panel">
+    <section class="panel" data-reveal>
       <h2>Focus minutes by day</h2>
-      <div class="bars">${f.days.map((d) => `<div class="bar"><span class="bar-val">${d.min ? (d.min >= 60 ? `${Math.round(d.min / 6) / 10}h` : d.min) : "·"}</span><i style="height:${d.min ? Math.max(4, (d.min / max) * 100) : 2}%" class="${d.min ? "good" : "none"}"></i><span>${d.label}</span></div>`).join("")}</div>
+      <div class="bars">${f.days.map((d, i) => `<div class="bar" style="--i:${i}"><span class="bar-val">${d.min ? (d.min >= 60 ? `${Math.round(d.min / 6) / 10}h` : d.min) : "·"}</span><i style="height:${d.min ? Math.max(4, (d.min / max) * 100) : 2}%" class="${d.min ? "good" : "none"}"></i><span>${d.label}</span></div>`).join("")}</div>
     </section>
-    ${f.bySubject.length ? `<section class="panel"><h2>Where the time went</h2><ul class="subj-split">${f.bySubject.map((x) => `<li><span class="subj">${esc(subjectIcon(x.subject))}</span><span class="who">${esc(x.subject)}</span><span class="split-bar"><i style="width:${Math.round((x.min / f.weekMin) * 100)}%"></i></span><b>${fmtMinutes(x.min)}</b></li>`).join("")}</ul></section>` : ""}
+    ${f.bySubject.length ? `<section class="panel" data-reveal><h2>Where the time went</h2><ul class="subj-split">${f.bySubject.map((x, i) => `<li style="--i:${i}"><span class="subj">${esc(subjectIcon(x.subject))}</span><span class="who">${esc(x.subject)}</span><span class="split-bar"><i style="width:${Math.round((x.min / f.weekMin) * 100)}%"></i></span><b>${fmtMinutes(x.min)}</b></li>`).join("")}</ul></section>` : ""}
     ${isDemo() ? `<p class="muted center sample-line">Past focus minutes are Jordan's sample week.</p>` : ""}
+    </div></div>
 
     <div class="section-head"><h2>Time-lapses</h2><span>${S.state.timelapses.length || ""}</span></div>
     ${S.state.timelapses.length ? `<ul class="tl-grid">${S.state.timelapses.map((x) => `
@@ -502,7 +557,7 @@ function focusView() {
         <span class="tl-badge">${speedLabel(x.interval)}</span>
         <span class="tl-meta"><b>${esc(x.subject)}</b><span>${fmtMinutes(x.focusMin)} · ${new Date(x.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></span>
       </button></li>`).join("")}</ul>`
-      : `<div class="empty"><p>Turn on Time-lapse and prop your phone up. Sarge films your desk, speeds it up, and stamps your focus time on it.</p></div>`}`;
+      : `<div class="empty">${MASCOT()}<p>Turn on Time-lapse and prop your phone up. Sarge films your desk, speeds it up, and stamps your focus time on it.</p></div>`}`;
 }
 
 function focusScreen(a) {
@@ -543,7 +598,7 @@ function focusDone(a) {
       <div><b>${a.away.count}</b><span>times left</span></div>
       <div><b>${focusStats(S.state.focus.log, now()).streak}</b><span>day streak</span></div>
     </div>
-    ${a.saving ? `<div class="tl-saving">Saving your time-lapse…</div>` : tl ? playerCard(tl) + exportArea(tl.id) : TL.supported() ? `<p class="session-note">Turn on Time-lapse next time and Sarge turns this block into a 30 second video.</p>` : ""}
+    ${a.saving ? `<div class="tl-saving">Saving your time-lapse…</div>` : tl ? playerCard(tl) + exportArea(tl.id) : TL.supported() ? `${a.completed ? MASCOT() : ""}<p class="session-note">Turn on Time-lapse next time and Sarge turns this block into a 30 second video.</p>` : ""}
     ${S.state.squad && mins ? `<button class="btn wide post-btn" data-act="post-open" data-type="${a.partner ? "paired" : "flex"}">${svg(POST_ICON)} ${a.partner ? `Post that you paired with ${esc(a.partner)}` : "Share with Squad"}</button>` : ""}
     <div class="session-actions">
       <button class="btn" data-act="focus-break">${BREAK_PRESET_MIN} min break</button>
@@ -742,7 +797,10 @@ function completeFocus(completed) {
   if (a.focusMin >= 1) {
     S.state.focus.log.push({ id: a.id, start: a.startedAt, end: t, focusMin: a.focusMin, subject: a.subject, sessionId: null, plannedMin: a.plannedMin, completed, away: a.away.count, awaySec: a.away.sec, timelapseId: null, partner: a.partner || null });
   }
-  if (completed) chime();
+  if (completed) {
+    chime();
+    celebrate();
+  }
   if (TL.owner === "focus") {
     a.saving = true;
     finishRecording({ subject: a.subject, plannedMin: a.plannedMin, focusMin: a.focusMin }).then((id) => {
@@ -793,8 +851,8 @@ function unlockAudio() {
   }
 }
 function chime() {
-  navigator.vibrate?.(200);
-  if (!audio) return;
+  haptic(200);
+  if (!audio || !prefs.sounds) return;
   const t = audio.currentTime;
   [660, 880, 990].forEach((f, i) => {
     const o = audio.createOscillator();
@@ -847,6 +905,8 @@ function planView() {
   return `
     <p class="eyebrow">Dynamic Scheduling</p>
     <h1>Plan</h1>
+    ${weekStrip(t)}
+    <div class="two-col"><div>
     <div class="section-head"><h2>Tasks</h2><button class="link" data-sheet="task">+ Add task</button></div>
     ${tasks.length ? `<ul class="cards">${tasks.map((k) => {
       const f = S.state.factors[k.subject] ?? 1;
@@ -856,16 +916,30 @@ function planView() {
         <div class="row-main"><strong>${esc(k.title)}</strong><span>Due ${new Date(k.due).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · ${esc(k.subject)}</span></div>
         <div class="est">${honest !== k.estimateMin ? `<s>${k.estimateMin}</s>` : ""}<b>${honest}</b><small>min</small></div>
       </li>`;
-    }).join("")}</ul>` : `<div class="empty"><p>Add what's due. Sarge finds the time and builds your plan.</p><button class="btn primary" data-sheet="task">Add your first task</button></div>`}
+    }).join("")}</ul>` : `<div class="empty">${MASCOT()}<p>Add what's due. Sarge finds the time and builds your plan.</p><button class="btn primary" data-sheet="task">Add your first task</button></div>`}
     <button class="btn wide" data-act="replan">${svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>')} Life changed? Re-plan</button>
     <section class="commit-card ${tomorrowSigned ? "signed" : ""}">
       <div class="commit-head">${svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}<div><b>Hard Commitment</b><span>Your motivated self signs. Your future self can't take it back.</span></div></div>
       ${tomorrowSigned ? `<p class="signed-line">Tomorrow is signed. Those sessions can't be moved or deleted.</p>` : `<button class="btn primary wide" data-sheet="commit">Sign tomorrow's plan</button>`}
     </section>
+    </div><div>
     <div class="section-head"><h2>Coming up</h2></div>
     ${Object.keys(byDay).length ? Object.entries(byDay).map(([k, list]) => `
-      <h3 class="day">${new Date(list[0].start).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${committedDay(list[0].start) ? ` <span class="pill soft">Signed</span>` : ""}</h3>
-      <ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div></li>`).join("")}</ul>`).join("") : `<p class="muted">Nothing scheduled yet.</p>`}`;
+      <h3 class="day" id="day-${k}">${new Date(list[0].start).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${committedDay(list[0].start) ? ` <span class="pill soft">Signed</span>` : ""}</h3>
+      <ul class="plan timeline">${list.map((s) => `<li class="row upcoming"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div></li>`).join("")}</ul>`).join("") : `<p class="muted">Nothing scheduled yet.</p>`}
+    </div></div>`;
+}
+
+// Seven days at a glance. Dots are planned sessions; tap a day to jump to it.
+function weekStrip(t) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(t, i));
+  return `<nav class="week" aria-label="This week">${days.map((ms, i) => {
+    const k = dayKey(ms);
+    const n = S.state.sessions.filter((s) => dayKey(s.start) === k && (s.status === "upcoming" || s.status === "live")).length;
+    const d = new Date(ms);
+    return `<button class="${i ? "" : "today"}" data-act="jump-day" data-day="${k}" ${n ? "" : "disabled"} aria-label="${d.toLocaleDateString("en-US", { weekday: "long" })}: ${n} session${n === 1 ? "" : "s"}">
+      <small>${i ? d.toLocaleDateString("en-US", { weekday: "short" }) : "Today"}</small><b>${d.getDate()}</b><i>${Array.from({ length: Math.min(n, 4) }, () => "<span></span>").join("")}</i></button>`;
+  }).join("")}</nav>`;
 }
 
 /* ---------- Slip Report ---------- */
@@ -876,21 +950,21 @@ function reportView() {
   return `
     <p class="eyebrow">This week</p>
     <h1>Slip Report</h1>
-    <section class="score">
-      <div class="score-num">${r.avgStartGap}<small>min</small></div>
+    <section class="score ${r.avgStartGap <= 5 ? "" : r.avgStartGap <= 10 ? "warn" : "bad"}" data-reveal>${HERO_ART}
+      <div class="score-num"><span data-count="${r.avgStartGap}">${r.avgStartGap}</span><small>min</small></div>
       <p>average start gap</p>
       <span class="pill ${r.avgStartGap <= 5 ? "good" : r.avgStartGap <= 10 ? "warn" : "bad"}">${r.avgStartGap <= 5 ? "Sharp" : r.avgStartGap <= 10 ? "Getting there" : "Slipping"}</span>
     </section>
-    <div class="stats">
-      <div><b>${r.onTimeRate}%</b><span>on time</span></div>
-      <div><b>${r.sessions}</b><span>sessions</span></div>
-      <div><b>${r.minutesLost}</b><span>min lost</span></div>
+    <div class="stats" data-reveal>
+      <div><b data-count="${r.onTimeRate}" data-suffix="%">${r.onTimeRate}%</b><span>on time</span></div>
+      <div><b data-count="${r.sessions}">${r.sessions}</b><span>sessions</span></div>
+      <div><b data-count="${r.minutesLost}">${r.minutesLost}</b><span>min lost</span></div>
     </div>
-    <section class="panel">
+    <div class="two-col"><section class="panel" data-reveal>
       <h2>Start gap by day</h2>
-      <div class="bars">${r.days.map((d) => `<div class="bar"><span class="bar-val">${d.avgSlip ?? "·"}</span><i style="height:${d.avgSlip == null ? 2 : Math.max(4, (d.avgSlip / max) * 100)}%" class="${d.avgSlip == null ? "none" : d.avgSlip <= 2 ? "good" : d.avgSlip <= 8 ? "warn" : "bad"}"></i><span>${d.label}</span></div>`).join("")}</div>
+      <div class="bars">${r.days.map((d, i) => `<div class="bar" style="--i:${i}"><span class="bar-val">${d.avgSlip ?? "·"}</span><i style="height:${d.avgSlip == null ? 2 : Math.max(4, (d.avgSlip / max) * 100)}%" class="${d.avgSlip == null ? "none" : d.avgSlip <= 2 ? "good" : d.avgSlip <= 8 ? "warn" : "bad"}"></i><span>${d.label}</span></div>`).join("")}</div>
     </section>
-    ${r.topPulls.length ? `<section class="panel"><h2>What pulled you away</h2><ul class="pulls">${r.topPulls.map((p) => `<li><span>${esc(p.tag)}</span><b>${p.min} min</b></li>`).join("")}</ul></section>` : ""}
+    ${r.topPulls.length ? `<section class="panel" data-reveal><h2>What pulled you away</h2><ul class="pulls">${r.topPulls.map((p, i) => `<li style="--i:${i}"><span>${esc(p.tag)}</span><b>${p.min} min</b><i style="--w:${Math.round((p.min / r.topPulls[0].min) * 100)}%"></i></li>`).join("")}</ul></section>` : ""}</div>
     <button class="btn primary wide" data-act="share">Share my score with my Squad</button>`;
 }
 
@@ -1005,7 +1079,7 @@ function squadView() {
   if (!sq) {
     return `<p class="eyebrow">Squad</p><h1>Squad</h1>
       ${flexStrip()}
-      <div class="empty"><p>Your study time stays on this device. Try Jordan’s demo in Settings to see squad invites and FLEX rankings.</p></div>`;
+      <div class="empty">${MASCOT()}<p>Your study time stays on this device. Try Jordan’s demo in Settings to see squad invites and FLEX rankings.</p></div>`;
   }
   const t = now();
   const me = weeklyReport(S.state.history, t).avgStartGap;
@@ -1024,7 +1098,7 @@ function squadView() {
     <section class="panel">
       <h2>FLEX · Top Studier</h2>
       <p class="muted board-note">Most focus time in the last 7 days. Every minute counts equally.</p>
-      <ol class="board">${flexBoard.map(m => `<li class="${m.you ? "you" : ""} ${m.top ? "champion" : ""}">
+      <ol class="board" data-reveal>${flexBoard.map((m, i) => `<li style="--i:${i}" class="${m.you ? "you" : ""} ${m.top ? "champion" : ""}">
         <span class="rank">${m.rank}</span><span class="avatar">${esc(m.name.charAt(0))}</span>
         <span class="who">${esc(m.name)}${m.you ? " (you)" : ""}${m.top ? crown + "<small>Top Studier</small>" : ""}</span>
         <b>${fmtMinutes(m.minutes)}</b></li>`).join("")}</ol>
@@ -1032,7 +1106,7 @@ function squadView() {
     ${posts.length ? `<div class="posts">${posts.map((x) => postCard(x)).join("")}</div>` : ""}
     <section class="panel">
       <h2>Lowest start gap this week</h2>
-      <ol class="board">${members.map((m, i) => `<li class="${m.you ? "you" : ""}"><span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span><span class="who">${esc(m.name)}${m.you ? " (you)" : ""}</span><span class="streak">${m.streak ? `${m.streak}-day streak` : ""}</span><b>${m.avgGap} min</b></li>`).join("")}</ol>
+      <ol class="board" data-reveal>${members.map((m, i) => `<li style="--i:${i}" class="${m.you ? "you" : ""}"><span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span><span class="who">${esc(m.name)}${m.you ? " (you)" : ""}</span><span class="streak">${m.streak ? `${m.streak}-day streak` : ""}</span><b>${m.avgGap} min</b></li>`).join("")}</ol>
     </section>
     <section class="panel">
       <h2>Squad alerts</h2>
@@ -1043,12 +1117,12 @@ function squadView() {
 
 /* ---------------- sheets ---------------- */
 
-const sheetWrap = (title, body) => `<div class="scrim" data-act="close-sheet"></div><section class="sheet" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grabber"></div><h2>${esc(title)}</h2>${body}</section>`;
+const sheetWrap = (title, body, cls = "") => `<div class="scrim" data-act="close-sheet"></div><section class="sheet ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="grabber"></div><h2>${esc(title)}</h2>${body}</section>`;
 
 function renderSheet() {
   const sh = typeof S.sheet === "string" ? { kind: S.sheet } : S.sheet;
   if (sh.kind === "tour") return tourSheet(sh.step);
-  if (sh.kind === "settings") return sheetWrap("Settings", settingsSheet());
+  if (sh.kind === "settings") return settingsPage();
   if (sh.kind === "name") return sheetWrap("Create a local account", nameSheet());
   if (sh.kind === "task") return sheetWrap("Add a task", taskSheet());
   if (sh.kind === "commit") return sheetWrap("Sign tomorrow's plan", commitSheet());
@@ -1056,7 +1130,7 @@ function renderSheet() {
   if (sh.kind === "share") return sheetWrap("Share with your Squad", shareSheet());
   if (sh.kind === "tl") return tlSheet(sh.id);
   if (sh.kind === "post") return sheetWrap("Post to your Squad", postSheet());
-  if (sh.kind === "focus-early") return sheetWrap("Sarge says finish it.", focusEarlySheet());
+  if (sh.kind === "focus-early") return sheetWrap(voice().early, focusEarlySheet());
   return "";
 }
 
@@ -1090,7 +1164,7 @@ function tourSheet(step) {
   const [tab, title, copy] = tour[step];
   const last = step === tour.length - 1;
   return sheetWrap(title, `<div class="tour">
-    <div class="tour-step">${svg(TABS.find(([key]) => key === tab)[2])} ${step + 1} of ${tour.length}</div>
+    <div class="tour-step">${svg(TABS.find(([key]) => key === tab)[2])} ${step + 1} of ${tour.length}<span class="tour-dots" aria-hidden="true">${tour.map((_, i) => `<i class="${i === step ? "on" : ""}"></i>`).join("")}</span></div>
     <p>${esc(copy)}</p>
     <div class="tour-actions">
       <button class="link" data-act="tour-end">Skip tour</button>
@@ -1119,23 +1193,100 @@ function offlineStatus() {
   return { ok: false, text: "Not saved for offline yet. With internet on, close Sarge and open it again." };
 }
 
-function settingsSheet() {
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  motion: '<path d="M4 12h3l3-7 4 14 3-7h3"/>',
+  haptic: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M3 9v6M21 9v6"/>',
+  sound: '<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+  voice: '<path d="M4 12a8 8 0 0 1 16 0v3a3 3 0 0 1-3 3h-1v-6h4M4 12v3a3 3 0 0 0 3 3h1v-6H4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  cap: '<path d="M4 19h16M6 16V9M10 16V5M14 16v-6M18 16V8"/>',
+  timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5"/>',
+  frame: '<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>',
+  tour: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
+  play: '<path d="M7 4.5v15l12-7.5z"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>',
+  download: '<path d="M12 3v12M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v3h16v-3"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
+};
+const ico = (k) => `<span class="toggle-icon">${svg(ICONS[k])}</span>`;
+const hourLabel = (h, m) => clock(new Date(2027, 0, 1, h, m).getTime());
+
+function segRow(key, value, options, label) {
+  return `<div class="set-seg"><div class="set-text"><b>${label}</b></div>
+    <div class="seg" role="radiogroup" aria-label="${esc(label)}" style="--n:${options.length}">
+      ${options.map(([v, text, sub]) => `<button role="radio" aria-checked="${value === v}" class="${value === v ? "on" : ""}" data-act="pref" data-k="${key}" data-v="${v}">${text}${sub ? `<small>${sub}</small>` : ""}</button>`).join("")}
+    </div></div>`;
+}
+function toggleRow(key, on, icon, title, sub) {
+  return `<button class="set-row" role="switch" aria-checked="${on}" data-act="pref-toggle" data-k="${key}">${ico(icon)}<span class="set-text"><b>${title}</b><span>${sub}</span></span><span class="switch ${on ? "on" : ""}"><i></i></span></button>`;
+}
+
+// Settings: a full page with grouped lists. Device settings (look, motion, sound, voice)
+// live in ui.js and stay on this device; plan settings live with the profile.
+function settingsPage() {
   const off = offlineStatus();
-  return `<div class="offline ${off.ok ? "ok" : "no"}">${svg(off.ok ? '<path d="M20 6 9 17l-5-5"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>')}<span>${off.text}</span></div>
-    ${isDemo() ? `<p class="muted">You're in Jordan's demo. The clock runs from 5:55 PM so Calc starts on its own in 5 minutes.</p>
-      <button class="btn primary wide" data-act="demo">Restart Jordan's demo</button>` : ""}
-    <button class="btn wide" data-act="tour-start">Take the tour</button>
-    ${personalPlan ? `<button class="btn primary wide" data-act="return-plan">Return to ${esc(personalPlan.profile.name)}’s plan</button>`
-      : `<button class="btn wide" data-sheet="name">${isDemo() ? "Leave demo and create account" : "Start over"}</button>`}
-    ${!isDemo() ? `<button class="btn wide" data-act="demo">Try Jordan's demo</button>` : ""}
-    <details class="whats-built"><summary>What works in this version</summary>
-      <ul>
-        <li>Plans, auto-starting sessions, the Slip Tracker, Honest Estimates, Hard Commitment and the Slip Report all run on this phone, offline.</li>
-        <li>The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.</li>
-        <li>The Squad is sample data. Real squads require online accounts.</li>
-        <li>Sessions start when Sarge is open. Background reminders need the native app.</li>
-      </ul></details>
-    <button class="btn ghost wide" data-act="close-sheet">Close</button>`;
+  const st = S.state;
+  const w = st?.window;
+  const times = [];
+  for (let h = 6; h <= 23; h++) for (const m of [0, 30]) times.push([h, m]);
+  const wide = window.innerWidth >= 720;
+  const body = `
+    ${st ? `<div class="profile-card"><span class="avatar">${esc(st.profile.name.charAt(0))}</span><div><b>${esc(st.profile.name)}</b><span>${isDemo() ? "Jordan's demo · sample data" : "Local account · saved on this device"}</span></div></div>` : ""}
+    <div class="offline ${off.ok ? "ok" : "no"}" style="margin-top:12px">${svg(off.ok ? ICONS.check : ICONS.alert)}<span>${off.text}</span></div>
+
+    <section class="set-group"><h3>Appearance</h3><div class="set-list">
+      <div class="set-seg"><div class="set-text"><b>Theme</b></div>
+        <div class="theme-swatches" role="radiogroup" aria-label="Theme">
+          ${[["system", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, l]) => `<button role="radio" aria-checked="${prefs.theme === v}" class="${prefs.theme === v ? "on" : ""}" data-act="pref" data-k="theme" data-v="${v}"><span class="sw ${v}"><i></i><i></i></span>${l}</button>`).join("")}
+        </div></div>
+      ${segRow("motion", prefs.motion, [["system", "Auto", "match device"], ["full", "Full"], ["reduced", "Reduced"]], "Motion")}
+      ${wide ? toggleRow("frame", Boolean(prefs.frame), "frame", "Presenter mode", `Show Sarge inside a phone on this screen. Press <span class="kbd">P</span> to switch.`) : ""}
+    </div></section>
+
+    <section class="set-group"><h3>Sergeant</h3><div class="set-list">
+      ${segRow("voice", prefs.voice, [["gentle", "Gentle", "coach"], ["firm", "Firm", "default"], ["drill", "Drill", "no mercy"]], "Voice")}
+      <div class="set-row">${ico("voice")}<span class="set-text"><b>${esc(voice().nudge)}</b><span>What you hear when you try to quit</span></span></div>
+      ${toggleRow("sounds", prefs.sounds, "sound", "Sounds", "Chime when a block or break ends")}
+      ${toggleRow("haptics", prefs.haptics, "haptic", "Haptics", "A tap on key moments, where the phone supports it")}
+    </div></section>
+
+    ${st ? `<section class="set-group"><h3>Your plan</h3><div class="set-list">
+      <label class="set-row">${ico("clock")}<span class="set-text"><b>Study from</b><span>Sessions start no earlier</span></span>
+        <select data-set="start">${times.map(([h, m]) => `<option value="${h}:${m}" ${w.startH === h && w.startM === m ? "selected" : ""}>${hourLabel(h, m)}</option>`).join("")}</select></label>
+      <label class="set-row">${ico("clock")}<span class="set-text"><b>Study until</b><span>No sessions after this</span></span>
+        <select data-set="end">${times.map(([h, m]) => `<option value="${h}:${m}" ${w.endH === h && w.endM === m ? "selected" : ""}>${hourLabel(h, m)}</option>`).join("")}</select></label>
+      <label class="set-row">${ico("cap")}<span class="set-text"><b>Daily limit</b><span>Most study time Sarge plans in a day</span></span>
+        <select data-set="cap">${[60, 90, 120, 180, 240].map((m) => `<option value="${m}" ${(st.maxPerDay || 180) === m ? "selected" : ""}>${fmtMinutes(m)}</option>`).join("")}</select></label>
+      <label class="set-row">${ico("timer")}<span class="set-text"><b>Default focus</b><span>Preset on the Focus tab</span></span>
+        <select data-set="focus">${[...FOCUS_PRESETS, 0].map((m) => `<option value="${m}" ${st.focus.prefs.min === m ? "selected" : ""}>${m ? `${m} min` : "Open"}</option>`).join("")}</select></label>
+    </div><p class="muted" style="margin:8px 6px 0;font-size:12.5px">Changing study hours or the daily limit re-plans sessions you haven't signed.</p></section>` : ""}
+
+    <section class="set-group"><h3>Demo and help</h3><div class="set-list">
+      ${isDemo() ? `<button class="set-row" data-act="demo">${ico("play")}<span class="set-text"><b>Restart Jordan's demo</b><span>Clock goes back to 5:55 PM, Calc starts in 5 min</span></span><span class="chev">›</span></button>` : `<button class="set-row" data-act="demo">${ico("play")}<span class="set-text"><b>Try Jordan's demo</b><span>Your own plan is kept safe</span></span><span class="chev">›</span></button>`}
+      ${personalPlan ? `<button class="set-row" data-act="return-plan">${ico("user")}<span class="set-text"><b>Return to ${esc(personalPlan.profile.name)}’s plan</b><span>Leave the demo</span></span><span class="chev">›</span></button>` : ""}
+      ${st ? `<button class="set-row" data-act="tour-start">${ico("tour")}<span class="set-text"><b>Take the tour</b><span>Five quick stops</span></span><span class="chev">›</span></button>` : ""}
+      <details class="whats-built"><summary>What works in this version</summary>
+        <ul>
+          <li>Plans, auto-starting sessions, the Slip Tracker, Honest Estimates, Hard Commitment and the Slip Report all run on this phone, offline.</li>
+          <li>The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.</li>
+          <li>The Squad is sample data. Real squads require online accounts.</li>
+          <li>Sessions start when Sarge is open. Background reminders need the native app.</li>
+        </ul></details>
+    </div></section>
+
+    ${st ? `<section class="set-group"><h3>Data</h3><div class="set-list">
+      <button class="set-row" data-act="export-data">${ico("download")}<span class="set-text"><b>Download a backup</b><span>Your plan and history as a file</span></span><span class="chev">›</span></button>
+      ${!isDemo() ? `<button class="set-row" data-sheet="name">${ico("user")}<span class="set-text"><b>Start over</b><span>New account, new plan</span></span><span class="chev">›</span></button>` : `<button class="set-row" data-sheet="name">${ico("user")}<span class="set-text"><b>Leave demo and create account</b><span>Make it yours</span></span><span class="chev">›</span></button>`}
+      ${S.confirmReset ? `<div class="confirm-row"><p>Erase everything on this device? Plans, history and time-lapses go away for good.</p><div><button class="btn" data-act="reset-cancel">Keep it</button><button class="btn primary" style="background:var(--red);color:var(--bg)" data-act="reset-all">Erase</button></div></div>`
+        : `<button class="set-row danger" data-act="reset-ask">${ico("trash")}<span class="set-text"><b>Erase all data</b><span>Removes everything Sarge saved here</span></span></button>`}
+    </div></section>` : ""}
+
+    <div class="set-foot">${LOGO}<span>Sarge · Other apps plan your day. Sarge makes sure you do it.</span><span>Nashua High School South · DECA ICDC 2027</span></div>
+    <button class="btn ghost wide" data-act="close-sheet">Done</button>`;
+  return sheetWrap("Settings", body, "page");
 }
 
 function taskSheet() {
@@ -1165,7 +1316,7 @@ function commitSheet() {
 }
 
 function ladderTitle(rung) {
-  return { nudge: "Sarge says no.", friction: "Still want out?", squad: "Your Squad will know.", lockdown: "Lockdown." }[rung.key];
+  return voice()[rung.key];
 }
 
 function ladderSheet({ rung, id }) {
@@ -1215,7 +1366,7 @@ function replan(quiet) {
     const left = honestMinutes(k.estimateMin, st.factors[k.subject] ?? 1) - (planned[k.id] || 0);
     return left > 0 ? { ...k, estimateMin: left / (st.factors[k.subject] ?? 1) } : null;
   }).filter(Boolean);
-  const { blocks, unscheduled } = schedule(tasks, { now: t, window: st.window, factors: st.factors, busy });
+  const { blocks, unscheduled } = schedule(tasks, { now: t, window: st.window, factors: st.factors, busy, maxPerDay: st.maxPerDay || 180 });
   st.sessions = [
     ...busy,
     ...blocks.map((b) => ({ id: `s-${Math.random().toString(36).slice(2, 9)}`, taskId: b.taskId, title: b.title, subject: b.subject, start: b.start, plannedMin: b.plannedMin, status: "upcoming", actualStart: null, actualEnd: null, slipMin: null, tag: null, quitAttempts: 0 })),
@@ -1277,7 +1428,7 @@ document.addEventListener("click", (e) => {
   if (el.dataset.tab) {
     S.tab = el.dataset.tab;
     S.sheet = null;
-    window.scrollTo(0, 0);
+    scrollToTop();
     return render();
   }
   if (el.dataset.sheet) {
@@ -1312,16 +1463,64 @@ document.addEventListener("click", (e) => {
       const step = act === "tour-start" ? 0 : S.sheet.step + (act === "tour-next" ? 1 : -1);
       S.sheet = { kind: "tour", step, origin };
       S.tab = tour[step][0];
-      window.scrollTo(0, 0);
+      scrollToTop();
       return render();
     }
     case "demo":
       return startDemo();
     case "tour-end":
     case "close-sheet":
-      if (S.sheet?.kind === "tour") S.tab = S.sheet.origin;
-      S.sheet = null;
+      return closeSheet();
+    case "pref":
+      haptic();
+      setPref(el.dataset.k, el.dataset.v);
       return render();
+    case "pref-toggle":
+      setPref(el.dataset.k, !prefs[el.dataset.k]);
+      haptic();
+      if (el.dataset.k === "frame") scrollToTop();
+      return render();
+    case "jump-day": {
+      const target = document.getElementById(`day-${el.dataset.day}`);
+      target?.scrollIntoView({ behavior: noMotion() ? "auto" : "smooth", block: "start" });
+      return;
+    }
+    case "export-data": {
+      const blob = new Blob([JSON.stringify({ app: "Sarge", exportedAt: new Date().toISOString(), state: { ...st, timelapses: st.timelapses.map(({ thumb, ...x }) => x) } }, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `sarge-backup-${dayKey(Date.now())}.json`;
+      document.body.append(a);
+      a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      return toast("Backup downloaded.");
+    }
+    case "reset-ask":
+      S.confirmReset = true;
+      return render();
+    case "reset-cancel":
+      S.confirmReset = false;
+      return render();
+    case "reset-all": {
+      stopFocusHard();
+      (st?.timelapses || []).forEach((x) => deleteFrames(x.id).catch(() => {}));
+      try {
+        localStorage.removeItem(KEY);
+        localStorage.removeItem(PERSONAL_KEY);
+      } catch { /* nothing saved */ }
+      S.state = null;
+      personalPlan = null;
+      S.sheet = null;
+      S.confirmReset = false;
+      S.tab = "today";
+      S.sessionOpen = null;
+      $("#app").innerHTML = "";
+      $("#session").innerHTML = "";
+      $("#focus").innerHTML = "";
+      document.body.classList.remove("in-session");
+      render();
+      return toast("Everything is erased.");
+    }
     case "checkin": {
       const t = now();
       s.actualStart = t;
@@ -1330,7 +1529,8 @@ document.addEventListener("click", (e) => {
       S.sessionOpen = s.id;
       save();
       render();
-      return toast(isOnTime(s.slipMin) ? "On time. Logged." : `${s.slipMin} minute slip logged.`);
+      haptic(isOnTime(s.slipMin) ? 15 : 40);
+      return toast(isOnTime(s.slipMin) ? voice().ontime : voice().slip(s.slipMin));
     }
     case "tag": {
       s.tag = el.dataset.tag;
@@ -1358,7 +1558,7 @@ document.addEventListener("click", (e) => {
     case "stay":
       S.sheet = null;
       render();
-      return toast("Good. Back to it.");
+      return toast(voice().stay);
     case "reason":
       S.reason = el.dataset.tag;
       return render();
@@ -1407,7 +1607,7 @@ document.addEventListener("click", (e) => {
       S.tab = "squad";
       save();
       render();
-      window.scrollTo(0, 0);
+      scrollToTop();
       return toast(st.squad.sample ? "Posted to your sample squad. Nothing is sent." : "Posted.");
     }
     case "invite-dismiss":
@@ -1424,7 +1624,7 @@ document.addEventListener("click", (e) => {
       S.tab = "focus";
       save();
       render();
-      window.scrollTo(0, 0);
+      scrollToTop();
       return toast(`Focus set up with ${post.who}. Start at ${clock(post.data.startAt)}.`);
     }
     case "pref-cam":
@@ -1496,6 +1696,30 @@ function togglePlayer() {
 }
 
 document.addEventListener("change", (e) => {
+  const set = e.target.dataset?.set;
+  if (set && S.state) {
+    const st = S.state;
+    if (set === "start" || set === "end") {
+      const [h, m] = e.target.value.split(":").map(Number);
+      const next = { ...st.window, ...(set === "start" ? { startH: h, startM: m } : { endH: h, endM: m }) };
+      if (next.endH * 60 + next.endM - (next.startH * 60 + next.startM) < 60) {
+        toast("Give Sarge at least an hour to plan in.");
+        return render();
+      }
+      st.window = next;
+      replan(true);
+      toast(`Study hours: ${hourLabel(next.startH, next.startM)} to ${hourLabel(next.endH, next.endM)}. Plan rebuilt.`);
+    } else if (set === "cap") {
+      st.maxPerDay = Number(e.target.value);
+      replan(true);
+      toast(`Up to ${fmtMinutes(st.maxPerDay)} a day. Plan rebuilt.`);
+    } else if (set === "focus") {
+      st.focus.prefs.min = Number(e.target.value);
+      toast("Default focus length saved.");
+    }
+    save();
+    return render();
+  }
   if (e.target.id === "pair-subject" || e.target.id === "pair-time") {
     S.draft = { ...S.draft, subject: $("#pair-subject").value, startAt: Number($("#pair-time").value) };
     return render();
@@ -1555,10 +1779,13 @@ document.addEventListener("submit", (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && S.sheet) {
-    if (S.sheet.kind === "tour") S.tab = S.sheet.origin;
-    S.sheet = null;
+  if (e.key === "Escape" && S.sheet) return closeSheet();
+  // P toggles presenter mode on a laptop (not while typing).
+  if ((e.key === "p" || e.key === "P") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest("input, select, textarea") && window.innerWidth >= 720) {
+    setPref("frame", !prefs.frame);
+    scrollToTop();
     render();
+    toast(prefs.frame ? "Presenter mode on. Press P to leave." : "Presenter mode off.");
   }
 });
 
@@ -1592,8 +1819,14 @@ if (S.state && "indexedDB" in window) {
     ids.filter((k) => !keep.has(k)).forEach((k) => deleteFrames(k).catch(() => {}));
   }).catch(() => {});
 }
+initScroll();
 render();
-if (!S.state && !reducedMotion.matches) {
+// The fake status bar in presenter mode shows the app's clock (the demo clock in the demo).
+setInterval(() => {
+  const el = $(".device-time");
+  if (el && isFramed()) el.textContent = new Date(now()).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M$/, "");
+}, 1000);
+if (!S.state && !noMotion()) {
   const intro = $(".welcome");
   intro.classList.add("opening");
   intro.addEventListener("animationend", e => {

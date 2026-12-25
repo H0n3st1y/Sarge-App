@@ -37,6 +37,23 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 - Making a video file runs in real time: a 30 second time-lapse takes about 30 seconds. Keep Sarge open while it works.
 - Time-lapses are saved on the phone only (roughly 20 to 40 MB each, depending on the scene). Delete old ones from the Focus tab.
 
+## Design ("Field Manual", December 2026)
+
+The look matches the Sarge brand kit: Lexend, cream paper, deep field green, mint, maroon for slips, and the three-chevron mark. It borrows from real apps:
+
+| From | What Sarge took |
+|---|---|
+| Opal (Apple Design Award 2025 finalist) | Full-screen sessions are always dark, with one big ring timer and a soft glow |
+| Structured (App Store Editors' Choice) | Today and Plan show the day as a vertical timeline with connected nodes |
+| Oura (2025 redesign) | Today leads with one card that changes color with your state: green waiting, bright green live, maroon when you're late |
+| Gentler Streak | A mascot used lightly (the pixel Shiba on empty and finished screens) |
+
+**Motion:** screens rise in with a stagger, the large title collapses into the top bar on scroll, charts grow in and numbers count up as they scroll into view, sheets slide up with a spring and can be dragged down to close, a finished block throws chevron confetti. Everything respects Reduce Motion.
+
+**Settings:** theme (Auto, Light, Dark), motion (Auto, Full, Reduced), Sergeant voice (Gentle, Firm, Drill, which changes what Sarge says when you try to quit or start late), sounds, haptics, study hours, daily limit, default focus length, backup download, and erase all data.
+
+**Laptop:** a side rail and two-column screens. **Presenter mode** (press **P**, or Settings) shows Sarge inside a phone frame next to the tagline, for projecting the demo at ICDC.
+
 ## Getting started
 
 Choose **Create account** to save a profile and study plan in this browser. Clearing site data removes the profile. Uncheck **Show me around** to opt out, or choose **Skip tour** on any step. Replay it from **Settings → Take the tour**.
@@ -82,10 +99,13 @@ npm test
 
 ```
 index.html             app shell, iPhone meta tags
-css/app.css            all styles (light and dark)
+css/app.css            all styles (light, dark, laptop, presenter mode)
+fonts/                 Lexend, self-hosted so it works offline
+img/shiba.png          mascot
 js/core.js             scheduling, slips, honest estimates, ladder, report (pure logic, tested)
 js/demo.js             Jordan's demo Tuesday
 js/app.js              screens and interactions
+js/ui.js               settings, theme, motion, scroll effects, haptics, confetti, presenter frame
 sw.js                  offline support (network first, saved copy when offline)
 manifest.webmanifest   Home Screen app settings
 icons/                 app icons
