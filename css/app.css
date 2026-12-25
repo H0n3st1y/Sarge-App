@@ -495,3 +495,10 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 
 .goal { width: 100%; text-align: left; }
 .sheet { overflow-wrap: anywhere; }
+
+.breathe { justify-content: center; }
+.breath { background: var(--soft); display: grid; place-items: center; width: 124px; height: 124px; border-radius: 50%; margin: 42px; animation: breathe var(--duration) ease-in-out; }
+@keyframes breathe { 50% { transform: scale(1.55); } }
+.distractions summary, details > summary { cursor: pointer; padding: 10px 0; color: var(--green); }
+.distractions .chip { margin: 4px; }
+button:disabled { opacity: .55; cursor: default; }

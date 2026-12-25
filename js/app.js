@@ -174,6 +174,8 @@ function updateLive() {
   document.querySelectorAll("[data-until]").forEach((el) => (el.textContent = countdown(Number(el.dataset.until) - t)));
   document.querySelectorAll("[data-since]").forEach((el) => (el.textContent = `${countdown(t - Number(el.dataset.since))} late`));
   document.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = clock(t)));
+  const open = $('[data-act="open-site"]');
+  if (open) open.disabled = t < S.state.sessions.find(s => s.id === open.dataset.id)?.pause?.until;
   const ring = $("[data-ring]");
   if (ring) {
     const s = S.state.sessions.find((x) => x.id === S.sessionOpen);
@@ -421,7 +423,20 @@ function signedLabel() {
 
 /* ---------- Session (full screen) ---------- */
 
+function pauseView(s) {
+  const { app, until } = s.pause;
+  return `<div class="session breathe">
+    <p class="eyebrow">Pause · ${esc(app)}</p>
+    <h1>You planned ${esc(s.subject)}, ${clock(s.start)} to ${clock(s.start + s.plannedMin * MIN)}</h1>
+    <div class="breath" style="--duration:${S.state.study.pauseSec}s">${LOGO}</div>
+    <p>One slow breath. <span data-until="${until}"></span></p>
+    <button class="btn primary wide" data-act="resume-work" data-id="${s.id}">Back to work</button>
+    <button class="btn wide" data-act="open-site" data-id="${s.id}" disabled>Open anyway</button>
+  </div>`;
+}
+
 function sessionView(s) {
+  if (s.pause) return pauseView(s);
   const t = now();
   const locked = isLockedDown(S.state.ladder, t);
   if (!s.actualStart) {
@@ -443,6 +458,10 @@ function sessionView(s) {
     ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div>` : `<div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div></div>
     ${TL.supported() && !TL.active ? `<button class="btn tl-start" data-act="session-tl" data-id="${s.id}">${svg(CAM_ICON)} Record a time-lapse</button>` : ""}`}
     ${s.slipMin > ON_TIME_MIN && !s.tag ? `<div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip" data-act="tag" data-id="${s.id}" data-tag="${g}">${g}</button>`).join("")}</div></div>` : ""}
+    <details class="distractions"><summary>Blocked sites in Sarge</summary>
+      <p class="muted">Only links opened here trigger a pause.</p>
+      ${Object.keys(Study.sites).map(app => `<button class="chip" data-act="pause-site" data-app="${app}" data-id="${s.id}">${app}</button>`).join("")}
+    </details>
     <div class="session-actions">
       <button class="btn" data-act="extend" data-id="${s.id}">Need 10 more min</button>
       <button class="btn" data-act="finish" data-id="${s.id}">Done with the work</button>
@@ -896,6 +915,8 @@ function reportView() {
   return `
     <p class="eyebrow">This week</p>
     <h1>Slip Report</h1>
+    ${S.state.study.slips.length ? `<details class="panel"><summary>Distraction and exit slips</summary>
+      ${S.state.study.slips.slice().reverse().map(x => `<p>${dayKey(x.timestamp)} · ${clock(x.timestamp)} · ${x.reason} ${esc(x.app)}</p>`).join("")}</details>` : ""}
     <button class="btn wide" data-sheet="estimates">Honest Estimates</button>
     ${S.state.sessions.filter(s => s.pending).map(s => `<button class="btn wide" data-act="review" data-id="${s.id}">Check in · ${esc(s.subject)}</button>`).join("")}
     <section class="score">
@@ -1305,6 +1326,7 @@ function bail(id) {
   const t = now();
   const s = S.state.sessions.find((x) => x.id === id);
   if (!s) return;
+  Study.logSlip(S.state, s, t, s.subject, "Quit");
   s.status = "quit";
   s.actualEnd = t;
   if (TL.owner === s.id) TL.stop();
@@ -1345,6 +1367,22 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "pause-site":
+      if (s?.status !== "live" || !Object.hasOwn(Study.sites, el.dataset.app)) return;
+      s.pause = { app: el.dataset.app, until: now() + st.study.pauseSec * 1000 };
+      save();
+      return render();
+    case "open-site":
+      if (!s?.pause || s.status !== "live" || now() < s.pause.until) return;
+      Study.logSlip(st, s, now(), s.pause.app, "Opened");
+      window.open(Study.sites[s.pause.app], "_blank", "noopener,noreferrer");
+      delete s.pause;
+      save();
+      return render();
+    case "resume-work":
+      delete s.pause;
+      save();
+      return render();
     case "review":
       S.sheet = { kind: "outcome", id };
       return render();

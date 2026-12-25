@@ -40,3 +40,8 @@ export function estimates(st, t, all) {
     tag, entries, multiplier: entries.reduce((sum, c) => sum + c.actualMin / c.estimatedMin, 0) / entries.length,
   }));
 }
+
+export const sites = { YouTube: "https://www.youtube.com/", Instagram: "https://www.instagram.com/", Reddit: "https://www.reddit.com/" };
+export function logSlip(st, session, timestamp, app, reason) {
+  st.study.slips.push({ sessionId: session.id, timestamp, app, reason });
+}
