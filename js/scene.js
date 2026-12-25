@@ -21,7 +21,7 @@ export const PAINTINGS = {
     short: "Sunrise", title: "Sunrise on the Matterhorn", by: "Albert Bierstadt", year: "after 1875", at: MET, url: "https://www.metmuseum.org/art/collection/search/10158" },
   dusk: { size: [2048, 1185], x: .6, y: .5, sky: "#c89978", land: "#422722", top: "#71513d", deep: "#2b1a20", shallow: "#c08a7c", motes: .5,
     short: "Dusk", title: "Whiteface Mountain from Lake Placid", by: "Sanford Robinson Gifford", year: "1866", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=9005" },
-  aurora: { size: [2048, 1358], x: .36, y: .42, sky: "#57564f", land: "#473f38", top: "#42453f", deep: "#0c2226", shallow: "#5b9a92", glow: 1, motes: .3,
+  aurora: { size: [2048, 1358], x: .36, y: .42, sky: "#57564f", land: "#473f38", top: "#2a3e3f", deep: "#0c2226", shallow: "#5b9a92", glow: 1, motes: .3,
     short: "Aurora", title: "Aurora Borealis", by: "Frederic Edwin Church", year: "1865", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=4806" },
   sierra: { size: [2400, 1431], x: .44, y: .5, sky: "#847f71", land: "#3f3f39", top: "#4e4937", deep: "#0b2a25", shallow: "#8fb0a2", motes: .6,
     short: "Sierra", title: "Among the Sierra Nevada, California", by: "Albert Bierstadt", year: "1868", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=2059" },

@@ -847,7 +847,7 @@ label.set-row { cursor: pointer; }
 html:has(.welcome) { scroll-padding: 0; }
 body:has(.welcome) { background: #17211d; } /* behind the painting, in case it is late */
 .welcome :is(h1, h2) { margin: 0; font-size: clamp(42px, calc(var(--vw) * .126), 64px); line-height: .98; font-weight: 650; letter-spacing: -0.055em; text-wrap: balance; }
-.welcome p { max-width: 34ch; font-size: 16.5px; line-height: 1.45; color: var(--cream); }
+.welcome p { max-width: 34ch; font-size: 16.5px; line-height: 1.45; color: var(--cream); text-wrap: balance; }
 .welcome-top { display: flex; align-items: center; flex-wrap: wrap; }
 .welcome .brand { font-size: 22px; }
 .welcome .logo { width: 32px; height: 32px; }
