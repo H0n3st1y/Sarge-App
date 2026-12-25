@@ -44,9 +44,15 @@ export const skyColor = (name) => `rgb(${rgb(PAINTINGS[name].sky).map((v) => Mat
 // Fetches the rest while nothing else is going on. From then on every screen has its painting at once, and offline.
 export async function preload() {
   if (navigator.connection?.saveData) return;
-  // The service worker keeps what it sees, so give it a moment to start.
-  await Promise.race([navigator.serviceWorker?.ready, new Promise((done) => setTimeout(done, 5000))]);
-  for (const name in PAINTINGS) for (const file of [mapFile(name), artFile(name)]) await fetch(file, { priority: "low" }).catch(() => {});
+  // The service worker keeps what it sees, so give it a moment to take over the page.
+  const worker = navigator.serviceWorker;
+  await new Promise((done) => {
+    if (worker?.controller) return done();
+    worker?.addEventListener("controllerchange", done, { once: true });
+    setTimeout(done, 5000);
+  });
+  const files = Object.keys(PAINTINGS).flatMap((name) => [mapFile(name), artFile(name)]);
+  for (const file of ["art/thumbs.webp", ...files]) await fetch(file, { priority: "low" }).catch(() => {});
 }
 
 // The painting that matches the sky outside. Winter evenings start earlier, so the hours shift through the year.

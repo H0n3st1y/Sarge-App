@@ -426,8 +426,10 @@ const scene = new Scene($("#scene"));
 let backdrop = null; // the same scene on the wall behind the phone, in presenter mode
 
 // How full of water the screen is when that much of the time has passed (0 to 1).
-const TIDE_LOW = .07, TIDE_RISE = .78;
-const tideLevel = (done) => TIDE_LOW + TIDE_RISE * Math.max(0, Math.min(1, done));
+// It starts right above the buttons, so the boat has room to float at any screen size.
+const TIDE_HIGH = .85;
+let tideLow = .27;
+const tideLevel = (done) => tideLow + (TIDE_HIGH - tideLow) * Math.max(0, Math.min(1, done));
 
 // A block, a pause or a break covers the screen: which painting, and how high the water stands in it.
 function coverScene(s, fa) {
@@ -456,6 +458,9 @@ function scenery() {
   const want = { scroll: scrollY(), view: isFramed() ? $("#screen").clientHeight : window.innerHeight, still: noMotion(), dark: isDark() };
   if (layer) {
     Object.assign(want, { full: true }, coverScene(runningSession(), S.state.focus.active));
+    const below = $(".tide, .cam-timer", layer)?.nextElementSibling;
+    if (below) tideLow = Math.max(.1, Math.min(.5, 1 - (below.offsetTop - 6) / want.view));
+    layer.parentElement.style.setProperty("--low", tideLow.toFixed(3)); // the marks in gauge()
     const timer = $(".tide", layer);
     if (timer) want.spot = [timer.offsetLeft + layer.offsetLeft + timer.offsetWidth / 2, timer.offsetTop + timer.offsetHeight / 2, 190, 120];
   } else {
@@ -525,6 +530,7 @@ const ICONS = {
   upload: '<path d="M12 15V3M7.5 7.5 12 3l4.5 4.5"/><path d="M4 17v3h16v-3"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
+  block: '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
   wrench: '<path d="M14.5 6.5a4 4 0 0 1 5-1l-2.7 2.7 1.5 1.5L21 7a4 4 0 0 1-5.6 5L8 19.4A2 2 0 0 1 5.1 16.500l7.4-7.400a4 4 0 0 1 2-2.600z"/>',
 };
 const ico = (key) => `<span class="toggle-icon">${svg(ICONS[key])}</span>`;
@@ -788,7 +794,7 @@ const tide = (time, label) => `<div class="tide">${time}<small>${label}</small><
 function gauge(min) {
   const step = min <= 20 ? 5 : min <= 70 ? 10 : min <= 120 ? 20 : 30;
   const marks = Array.from({ length: Math.floor(min / step) + 1 }, (_, i) => i * step).filter((m) => m === 0 || min - m >= step * .6);
-  return `<div class="gauge" aria-hidden="true">${[...marks, min].map((m) => `<i style="bottom:${(tideLevel(m / min) * 100).toFixed(1)}%">${m || ""}</i>`).join("")}</div>`;
+  return `<div class="gauge" style="--high:${TIDE_HIGH}" aria-hidden="true">${[...marks, min].map((m) => `<i style="--m:${(m / min).toFixed(3)}">${m || ""}</i>`).join("")}</div>`;
 }
 
 function sessionView(s) {
@@ -812,18 +818,15 @@ function sessionView(s) {
   return `<div class="session studying">
     <p class="eyebrow">${esc(s.subject)} · ${isOnTime(s.slipMin) ? "started on time" : `started ${s.slipMin} min late`}</p>
     <h1>${esc(s.title)}</h1>
-    ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin}&nbsp;min</small></div>` : `${tide(`<span data-until="${sessionEnd(s)}"></span>`, `left of ${s.plannedMin}&nbsp;min`)}
-    ${TL.supported() && !TL.active ? `<button class="btn tl-start" data-act="session-tl" data-id="${s.id}">${svg(CAM_ICON)} Record a time-lapse</button>` : ""}`}
+    ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin}&nbsp;min</small></div>` : tide(`<span data-until="${sessionEnd(s)}"></span>`, `left of ${s.plannedMin}&nbsp;min`)}
     ${s.slipMin > ON_TIME_MIN && !s.tag ? `<div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip" data-act="tag" data-id="${s.id}" data-tag="${g}">${g}</button>`).join("")}</div></div>` : ""}
-    ${groupControls(s)}
-    <details class="fold distractions"><summary>Blocked sites in Sarge</summary>
-      <p class="muted">Only links opened here trigger a pause.</p>
-      <div class="chips left">${Object.keys(Study.sites).map(app => `<button class="chip" data-act="pause-site" data-app="${app}" data-id="${s.id}">${app}</button>`).join("")}</div>
-    </details>
-    <div class="session-actions">
-      <button class="btn" data-act="extend" data-id="${s.id}">+10 min</button>
-      ${!s.hard ? `<button class="btn" data-act="finish" data-id="${s.id}">Finish session</button>` : ""}
+    <div class="tools">
+      ${TL.supported() && !TL.active ? `<button class="tool" data-act="session-tl" data-id="${s.id}"><span>${svg(CAM_ICON)}</span>Time-lapse</button>` : ""}
+      ${studyMates().length ? `<button class="tool" data-sheet="together"><span>${svg(TABS.at(-1)[2])}${s.group ? `<b aria-label="${s.group.members.length} joined">${s.group.members.length}</b>` : ""}</span>Together</button>` : ""}
+      <button class="tool" data-sheet="sites"><span>${svg(ICONS.block)}</span>Sites</button>
+      <button class="tool" data-act="extend" data-id="${s.id}" aria-label="Add 10 minutes"><span>+10</span>Add time</button>
     </div>
+    ${!s.hard ? `<button class="btn wide" data-act="finish" data-id="${s.id}">Finish session</button>` : ""}
     ${quitButton(s, locked)}
     ${gauge(s.plannedMin)}${raft(.05)}
   </div>`;
@@ -915,7 +918,7 @@ function focusScreen(a) {
       ${tide(`<span data-until="${a.breakUntil}"></span>`, `left of ${BREAK_PRESET_MIN} min`)}
       <p class="session-note">Sarge will chime when it's time to go again.</p>
       <button class="btn big" data-act="focus-close">End break</button>
-      ${raft(.5, "okay")}
+      ${raft(.95, "okay")}
     </div>`;
   }
   if (a.phase === "done") return focusDone(a);
@@ -1485,17 +1488,15 @@ function squadRanks(t) {
   return studyRanks({ members }, flexScore(st.focus.log, t).totalMin);
 }
 
-function groupControls(s) {
+const studyMates = () => S.state.squad?.members.filter(m => !m.you) || [];
+
+function groupSheet(s) {
   const names = s.group?.members || [S.state.profile.name];
-  const mates = S.state.squad?.members.filter(m => !m.you) || [];
-  if (!mates.length) return "";
-  return `<details class="fold distractions" ${s.group ? "open" : ""}>
-    <summary>Study together<span>${names.length} joined</span></summary>
-    <p class="muted">Share this timer. If anyone leaves early, the session ends for everyone.</p>
-    <div class="chips left">${mates.map(m => names.includes(m.name)
+  return `<p class="muted">Share this timer. If anyone leaves early, the session ends for everyone.</p>
+    <div class="chips left">${studyMates().map(m => names.includes(m.name)
       ? `<button class="chip on" data-act="leave-group" data-id="${s.id}" data-name="${esc(m.name)}">${esc(m.name)} · Leave</button>`
       : `<button class="chip" data-act="join-group" data-id="${s.id}" data-name="${esc(m.name)}">+ ${esc(m.name)}</button>`).join("")}</div>
-  </details>`;
+    <button class="btn primary wide" data-act="close-sheet">Done</button>`;
 }
 
 function squadView() {
@@ -1598,6 +1599,14 @@ function renderSheet() {
     <p>Finish a planned block each day. Every seven study days in a streak earns a freeze. A missed day automatically uses one to protect your streak.</p>
     ${access().has("freezes") ? "<p>You can bank two freezes.</p>" : `<button class="btn wide" data-act="more-freezes">Second freeze ${PRO}</button>`}
     <button class="btn primary wide" data-act="close-sheet">Done</button>`);
+  }
+  if (sh.kind === "together" || sh.kind === "sites") {
+    const s = runningSession();
+    if (!s?.actualStart) return "";
+    if (sh.kind === "together") return sheetWrap("Study together", groupSheet(s));
+    return sheetWrap("Blocked sites in Sarge", `<p class="muted">Only links opened here trigger a pause.</p>
+      <div class="chips left">${Object.keys(Study.sites).map(app => `<button class="chip" data-act="pause-site" data-app="${app}" data-id="${s.id}">${app}</button>`).join("")}</div>
+      <button class="btn primary wide" data-act="close-sheet">Keep studying</button>`);
   }
   if (sh.kind === "leave") return sheetWrap("End the shared session?", `<p>If ${esc(sh.name)} leaves, this session ends for everyone.</p>
     <button class="btn primary wide" data-act="close-sheet">Keep studying</button>
@@ -2090,7 +2099,7 @@ document.addEventListener("click", (e) => {
       return render();
     case "leave-group":
       if (!s?.group?.members.includes(el.dataset.name)) return;
-      S.sheet = { kind: "leave", name: el.dataset.name, id };
+      S.sheet = { kind: "leave", name: el.dataset.name, id, under: S.sheet };
       return render();
     case "confirm-leave":
       if (S.sheet?.kind !== "leave") return;
@@ -2103,6 +2112,7 @@ document.addEventListener("click", (e) => {
       return render();
     case "pause-site":
       if (s?.status !== "live" || !Object.hasOwn(Study.sites, el.dataset.app)) return;
+      S.sheet = null;
       s.pause = { app: el.dataset.app, until: now() + st.study.pauseSec * 1000 };
       save();
       return render();
