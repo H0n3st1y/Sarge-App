@@ -33,7 +33,7 @@ export const PAINTINGS = {
   merced: { size: [2048, 1462], x: .42, y: .56, sky: "#c9bea8", land: "#84683a", deep: "#232f1f", shallow: "#b9b088", motes: .6,
     short: "Yosemite", title: "Merced River, Yosemite Valley", by: "Albert Bierstadt", year: "1866", at: MET, url: "https://www.metmuseum.org/art/collection/search/10150" },
   moon: { size: [1800, 1439], x: .36, y: .5, sky: "#543d23", land: "#35260f", deep: "#241a17", shallow: "#a98566", motes: 1,
-    short: "Moon", title: "Two Men Contemplating the Moon", by: "Caspar David Friedrich", year: "ca. 1825–30", at: MET, url: "https://www.metmuseum.org/art/collection/search/438417" },
+    short: "Moon", title: "Two Men Contemplating the Moon", by: "Caspar David Friedrich", year: "about 1825 to 1830", at: MET, url: "https://www.metmuseum.org/art/collection/search/438417" },
 };
 export const artFile = (name) => `art/${name}.webp`;
 const mapFile = (name) => `art/${name}-map.png`;
@@ -301,8 +301,7 @@ export class Scene {
     this.textures = new Map();
     canvas.addEventListener("webglcontextlost", (e) => { // iOS drops contexts of pages left in the background
       e.preventDefault();
-      this.gl = null;
-      if (this.want) this.flat();
+      this.lose();
     });
     canvas.addEventListener("webglcontextrestored", () => this.setUp() && this.wake());
     document.addEventListener("visibilitychange", () => this.wake());
@@ -544,7 +543,7 @@ export class Scene {
       this.textures.set(src, { tex, since: this.time });
       this.tidy();
       this.wake();
-    });
+    }).catch(() => this.lose()); // some browsers keep pictures away from the graphics chip
     return null;
   }
 
@@ -653,6 +652,11 @@ export class Scene {
     this.plain.style.height = want.full ? "" : `${want.shore}px`;
     this.plain.style.background = `linear-gradient(${art.deep}99, ${art.deep}66 30%, ${art.deep}cc), ${water} url("${artFile(want.art)}") ${art.x * 100}% ${art.y * 100}% / cover`;
     this.float();
+  }
+
+  lose() {
+    this.gl = null;
+    if (this.want) this.flat();
   }
 
   unflat() {

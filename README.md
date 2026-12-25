@@ -64,7 +64,7 @@ Every tab opens on a real landscape painting that moves: lakes ripple, clouds dr
 | Pond (breaks and pauses) | Abbott Handerson Thayer, *Dublin Pond, New Hampshire*, 1894 | [Smithsonian American Art Museum](https://americanart.si.edu/collections/search/artwork/?id=23930) |
 | River bend (Plan) | Thomas Cole, *The Oxbow*, 1836 | [The Met](https://www.metmuseum.org/art/collection/search/10497) |
 | Yosemite (Focus) | Albert Bierstadt, *Merced River, Yosemite Valley*, 1866 | [The Met](https://www.metmuseum.org/art/collection/search/10150) |
-| Moon (Squad) | Caspar David Friedrich, *Two Men Contemplating the Moon*, ca. 1825–30 | [The Met](https://www.metmuseum.org/art/collection/search/438417) |
+| Moon (Squad) | Caspar David Friedrich, *Two Men Contemplating the Moon*, about 1825 to 1830 | [The Met](https://www.metmuseum.org/art/collection/search/438417) |
 
 **Motion:** taps leave rings on the water, and the next painting spreads from your finger like ink. Screens rise in, the large title collapses into the top bar on scroll, charts grow and numbers count up as they come into view, popups slide up with a spring and can be dragged down to close. Everything respects Reduce Motion, which shows still pictures instead.
 

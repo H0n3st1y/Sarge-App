@@ -190,6 +190,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .hero-big span { font: 600 64px/0.95 var(--font); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .hero-big small { color: #f6f6e9e0; font-size: 14px; }
 .hero .btn { margin-top: 14px; }
+.hero.done { padding-bottom: 46px; } /* no button here, so leave the water to the boat */
 .hero.live .hero-kicker::before, .hero.alert .hero-kicker::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--mint); color: #a3cc9390; animation: ping 1.8s infinite; }
 .hero.alert .hero-kicker::before { background: #ffb4a8; color: #ffb4a890; }
 .hero.alert h2 span { color: #ffc2b6; }
