@@ -468,7 +468,14 @@ function scenery() {
     const timer = $(".tide", layer);
     const heading = timer ? $("h1", layer) || $(".eyebrow", layer) : [...layer.children].filter((el) => !el.matches(".boat")).at(-1);
     want.title = heading.offsetTop + heading.offsetHeight;
-    if (timer) want.spot = [timer.offsetLeft + layer.offsetLeft + timer.offsetWidth / 2, timer.offsetTop + timer.offsetHeight / 2, 190, 120];
+    if (timer) {
+      want.spot = [timer.offsetLeft + layer.offsetLeft + timer.offsetWidth / 2, timer.offsetTop + timer.offsetHeight / 2, 190, 120];
+      const digits = $("span", timer); // the breathing pause has words there instead
+      if (digits) {
+        const left = digits.offsetLeft + layer.offsetLeft;
+        want.timer = { left, right: left + digits.offsetWidth, top: digits.offsetTop, bottom: digits.offsetTop + digits.offsetHeight };
+      }
+    }
   } else {
     const words = $(".vista-main", header);
     const heading = words.previousElementSibling;

@@ -359,7 +359,7 @@ export class Scene {
   // level: how full of water the screen is, 0 to 1. pan: how far across the painting the view has moved, 0 to 1.
   // Both can be functions, read on every frame. pace: how fast the water follows level.
   // title: where the heading ends. shade: where the words start. Both get darker, calmer paint behind them,
-  // and so does spot, a timer: [x, y, width, height].
+  // and so does spot, a timer: [x, y, width, height]. timer: the edges of its digits, for boats to steer clear of.
   // scroll, view: how far the page is scrolled and how much of it shows. still: one picture, no motion.
   show(want, boats = []) {
     const was = this.want;
@@ -628,14 +628,23 @@ export class Scene {
   }
 
   // Boats sit on the surface and tilt with it. On a tab they float in the strip above the shore.
+  // A phone has little room beside a timer, so a boat floating past one keeps to the edge and looks further away.
   float() {
-    const { full } = this.want;
+    const { full, timer } = this.want;
     const swell = full ? this.swell() : 2.4;
     const top = full ? this.surface() : this.line() * .4 + this.shore * .6;
     for (const { el, w, h, at } of this.boats) {
-      const x = at * (this.w - w), mid = x + w / 2;
+      let mid = at * (this.w - w) + w / 2, size = 1;
+      const left = timer && mid < (timer.left + timer.right) / 2;
+      if (timer && (left ? mid + w / 2 > timer.left - 6 : mid - w / 2 < timer.right + 6)) {
+        const gap = Math.max(timer.top - top - h * .14, top - h * .86 - timer.bottom);
+        const near = 1 - Math.max(0, Math.min(1, gap / 50));
+        const room = (left ? timer.left : this.w - timer.right) - 10;
+        size -= near * (1 - Math.max(.5, Math.min(1, room / w)));
+        mid += near * ((left ? 4 + w * size / 2 : this.w - 4 - w * size / 2) - mid);
+      }
       const tilt = (wave(mid + w * .3, this.time) - wave(mid - w * .3, this.time)) * swell / (w * .6);
-      el.style.transform = `translate(${x.toFixed(1)}px, ${(top + wave(mid, this.time) * swell - h * .86).toFixed(1)}px) rotate(${(Math.atan(tilt) * .8).toFixed(4)}rad)`;
+      el.style.transform = `translate(${(mid - w / 2).toFixed(1)}px, ${(top + wave(mid, this.time) * swell - h * .86).toFixed(1)}px) rotate(${(Math.atan(tilt) * .8).toFixed(4)}rad) scale(${size.toFixed(3)})`;
     }
   }
 
