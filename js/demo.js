@@ -5,6 +5,10 @@
 // Everything here is sample data and the app labels it that way on screen.
 
 import { atTime, addDays, MIN } from "./core.js";
+import { initialize } from "./study.js";
+
+// The demo opens on this week's Tuesday at 5:55 PM, five minutes before Calc.
+export const demoStart = (today) => atTime(addDays(today, 2 - new Date(today).getDay()), 17, 55);
 
 let n = 0;
 const id = (p) => `${p}-${++n}`;
@@ -12,9 +16,9 @@ const id = (p) => `${p}-${++n}`;
 export function demoState(now) {
   n = 0;
   const t = (h, m, dayOffset = 0) => atTime(addDays(now, dayOffset), h, m);
-  const done = (title, subject, h, m, slipMin, tag = null, plannedMin = 50) => ({
-    id: id("s"), title, subject, start: t(h, m), plannedMin, status: "done",
-    actualStart: t(h, m) + slipMin * MIN, actualEnd: t(h, m) + (slipMin + plannedMin) * MIN, slipMin, tag, quitAttempts: 0,
+  const done = (title, subject, h, m, slipMin, tookMin, tag = null) => ({
+    id: id("s"), title, subject, start: t(h, m), plannedMin: 50, status: "done",
+    actualStart: t(h, m) + slipMin * MIN, actualEnd: t(h, m) + (slipMin + tookMin) * MIN, slipMin, tag, quitAttempts: 0,
   });
   const upcoming = (taskId, title, subject, h, m, plannedMin = 50, dayOffset = 0) => ({
     id: id("s"), taskId, title, subject, start: t(h, m, dayOffset), plannedMin, status: "upcoming",
@@ -22,8 +26,8 @@ export function demoState(now) {
   });
 
   const sessions = [
-    done("Chem lab report", "Chem", 15, 30, 0),
-    done("History reading, ch. 12", "History", 16, 45, 12, "YouTube"),
+    done("Chem lab report", "Chem", 15, 30, 0, 50),
+    done("History reading, ch. 12", "History", 16, 45, 12, 45, "YouTube"),
     upcoming("t-calc", "Calc problem set 3.4", "Calc", 18, 0),
     upcoming("t-bio", "Bio chapter 8", "Bio", 16, 0, 50, 1),
     upcoming("t-bio", "Bio chapter 8", "Bio", 17, 0, 15, 1),
@@ -50,7 +54,7 @@ export function demoState(now) {
 
   // Most recent Sunday at 8:14 PM: when Jordan's motivated self signed for today.
   const sunday = addDays(now, -new Date(now).getDay() || -7);
-  return {
+  const st = {
     version: 1,
     mode: "demo",
     profile: { name: "Jordan" },
@@ -78,14 +82,14 @@ export function demoState(now) {
         { id: "f-demo-x2", start: t(19, 30, -4), end: t(19, 55, -4), focusMin: 25, subject: "English", plannedMin: 25, completed: true, timelapseId: null, sample: true },
       ],
       active: null,
-      prefs: { min: 50, subject: "Calc", camera: true, partner: null },
+      prefs: { min: 50, subject: "Calc", camera: false, partner: null },
     },
     timelapses: [],
     squad: {
       sample: true,
       members: [
         { name: "Maya", avgGap: 3, streak: 9, weekMin: 860, pairedMin: 420 },
-        { name: "Jordan", avgGap: 6, streak: 4, you: true },
+        { name: "Jordan", you: true }, // his numbers come from the sessions above
         { name: "Ethan", avgGap: 9, streak: 2, weekMin: 565, pairedMin: 90 },
         { name: "Priya", avgGap: 14, streak: 0, weekMin: 375, pairedMin: 160 },
       ],
@@ -102,4 +106,13 @@ export function demoState(now) {
       ],
     },
   };
+  initialize(st);
+  // He finished something every day this week, which earned him a freeze.
+  st.study.streak = { days: 7, bank: 1, next: t(0, 0, 1) };
+  st.study.checks = [
+    { taskTag: "Bio chapter 7", estimatedMin: 50, actualMin: 65, outcome: "Yes", date: t(18, 13, -1) },
+    { taskTag: "Chem lab report", estimatedMin: 50, actualMin: 50, outcome: "Yes", date: t(16, 20) },
+    { taskTag: "History reading, ch. 12", estimatedMin: 50, actualMin: 45, outcome: "Yes", date: t(17, 42) },
+  ];
+  return st;
 }
