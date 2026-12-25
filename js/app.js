@@ -568,6 +568,8 @@ function focusView() {
         ${FOCUS_PRESETS.map((m) => `<button class="${p.min === m ? "on" : ""}" data-act="pref-min" data-min="${m}">${m}<small>min</small></button>`).join("")}
         <button class="${!p.min ? "on" : ""}" data-act="pref-min" data-min="0">Open<small>no limit</small></button>
       </div>
+      <label class="field">What will you finish?<input id="focus-goal" maxlength="80" value="${esc(p.goal)}" placeholder="e.g. Chapter review"></label>
+      <label class="field">Estimate in minutes (optional)<input id="focus-estimate" type="number" min="1" max="1440" value="${esc(p.estimate)}" placeholder="${p.min || "Open"}"></label>
       ${pairRow(p)}
       <button class="toggle-row" data-act="pref-cam" ${camOk ? "" : "disabled"} aria-pressed="${camOk && p.camera}">
         <span class="toggle-icon">${svg(CAM_ICON)}</span>
@@ -634,6 +636,10 @@ function focusDone(a) {
   return `<div class="session focus-done">
     <p class="eyebrow">${a.completed ? "Focus complete" : "Ended early"} · ${esc(a.subject)}</p>
     <h1>${mins ? fmtMinutes(mins) : "Under a minute"} of ${esc(a.subject)}</h1>
+    ${a.outcome ? `<p>${esc(a.taskTag)} · ${a.outcome}</p>` : `<div>
+      <h2>Did you finish?</h2><p>${esc(a.taskTag || a.subject)}</p>
+      <div class="chips">${["Yes", "Partly", "No"].map(x => `<button class="chip" data-act="focus-outcome" data-value="${x}">${x}</button>`).join("")}</div>
+    </div>`}
     ${a.partner ? `<p class="pair-line"><span class="duo"><span class="avatar">${esc(S.state.profile.name.charAt(0))}</span><span class="avatar">${esc(a.partner.charAt(0))}</span></span>Paired with ${esc(a.partner)}</p>` : ""}
     <div class="stats wide-stats">
       <div><b>${mins}</b><span>min focused</span></div>
@@ -796,11 +802,16 @@ async function focusStart() {
   if (st.focus.active) return render();
   unlockAudio();
   const p = st.focus.prefs;
+  if (!$("#focus-estimate").reportValidity()) return;
   const a = {
+    taskTag: $("#focus-goal").value.trim() || p.subject,
+    estimatedMin: Number($("#focus-estimate").value) || p.min || null,
     id: `f-${Math.random().toString(36).slice(2, 9)}`,
     subject: p.subject, plannedMin: p.min, startedAt: now(), accMs: 0, runningSince: now(),
     phase: "focus", away: { count: 0, sec: 0, leftAt: null }, recording: false, partner: p.partner || null,
   };
+  delete p.goal;
+  delete p.estimate;
   st.focus.active = a;
   save();
   render();
@@ -835,6 +846,7 @@ function completeFocus(completed) {
   a.runningSince = null;
   a.phase = "done";
   a.completed = completed;
+  a.endedAt = t;
   a.focusMin = Math.max(0, Math.round(a.accMs / MIN));
   if (a.focusMin >= 1) {
     S.state.focus.log.push({ id: a.id, start: a.startedAt, end: t, focusMin: a.focusMin, subject: a.subject, sessionId: null, plannedMin: a.plannedMin, completed, away: a.away.count, awaySec: a.away.sec, timelapseId: null, partner: a.partner || null });
@@ -1229,8 +1241,8 @@ function renderSheet() {
   if (sh.kind === "estimates") {
     const groups = Study.estimates(S.state, now(), sh.all);
     return sheetWrap("Honest Estimates", `<p class="muted">${sh.all ? "All days" : "Today"} · Estimate → actual</p>
-      ${groups.map(g => `<section class="panel"><b>${esc(g.tag)} · ${g.multiplier.toFixed(2)}×</b>
-        ${g.entries.map(c => `<p>${dayKey(c.date)} · ${c.estimatedMin} → ${c.actualMin} min · ${c.outcome}</p>`).join("")}</section>`).join("") || "<p>Finish a planned block and answer the check-in to see your estimates.</p>"}
+      ${groups.map(g => `<section class="panel"><b>${esc(g.tag)} · ${g.multiplier === null ? "No estimate" : g.multiplier.toFixed(2) + "×"}</b>
+        ${g.entries.map(c => `<p>${dayKey(c.date)} · ${c.estimatedMin ?? "—"} → ${c.actualMin} min · ${c.outcome}</p>`).join("")}</section>`).join("") || "<p>Finish a planned block and answer the check-in to see your estimates.</p>"}
       ${!sh.all ? '<button class="btn wide" data-act="history">All days · Pro</button>' : ""}
       <button class="btn primary wide" data-act="close-sheet">Done</button>`);
   }
@@ -1782,6 +1794,15 @@ document.addEventListener("click", (e) => {
       S.sheet = null;
       completeFocus(false);
       return render();
+    case "focus-outcome": {
+      const a = st.focus.active;
+      if (a?.phase !== "done" || a.outcome) return;
+      a.outcome = el.dataset.value;
+      st.study.checks.push({ taskTag: a.taskTag || a.subject, estimatedMin: a.estimatedMin || null,
+        actualMin: a.focusMin, outcome: a.outcome, date: a.endedAt || now() });
+      save();
+      return render();
+    }
     case "focus-break":
       st.focus.active = { ...st.focus.active, phase: "break", breakUntil: now() + BREAK_PRESET_MIN * MIN };
       save();
@@ -1826,6 +1847,11 @@ function togglePlayer() {
   if (api.playing) api.pause();
   else api.play();
 }
+
+document.addEventListener("input", e => {
+  if (e.target.id === "focus-goal") S.state.focus.prefs.goal = e.target.value;
+  if (e.target.id === "focus-estimate") S.state.focus.prefs.estimate = e.target.value;
+});
 
 document.addEventListener("change", async (e) => {
   if (e.target.id === "scan-code" && S.sheet?.kind === "unlock") {

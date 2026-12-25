@@ -36,9 +36,11 @@ export function estimates(st, t, all) {
     if (!groups.has(c.taskTag)) groups.set(c.taskTag, []);
     groups.get(c.taskTag).push(c);
   }
-  return [...groups].map(([tag, entries]) => ({
-    tag, entries, multiplier: entries.reduce((sum, c) => sum + c.actualMin / c.estimatedMin, 0) / entries.length,
-  }));
+  return [...groups].map(([tag, entries]) => {
+    const pairs = entries.filter(c => c.estimatedMin > 0);
+    const multiplier = pairs.length ? pairs.reduce((sum, c) => sum + c.actualMin / c.estimatedMin, 0) / pairs.length : null;
+    return { tag, entries, multiplier };
+  });
 }
 
 export const sites = { YouTube: "https://www.youtube.com/", Instagram: "https://www.instagram.com/", Reddit: "https://www.reddit.com/" };

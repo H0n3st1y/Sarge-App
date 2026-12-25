@@ -96,3 +96,11 @@ test("shared failure reaches every member and cannot be overwritten", () => {
   assert.equal(api.end(block, 50), false);
   for (const n of block.group.members) assert.deepEqual(api.result(block, n), { status: "failed", actor: "B" });
 });
+
+test("unestimated open sessions do not distort the multiplier", () => {
+  const t = Date.now();
+  const st = { study: { checks: [{ taskTag: "Lab", estimatedMin: null, actualMin: 20, date: t }] } };
+  assert.equal(study.estimates(st, t, false)[0].multiplier, null);
+  st.study.checks.push({ taskTag: "Lab", estimatedMin: 20, actualMin: 30, date: t });
+  assert.equal(study.estimates(st, t, false)[0].multiplier, 1.5);
+});
