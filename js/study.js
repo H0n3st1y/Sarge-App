@@ -27,3 +27,16 @@ export function initialize(st) {
   st.entitlement ??= { pro: false };
   st.study ??= { slips: [], checks: [], pauseSec: 5, missMin: 10, morning: "08:00", shutdown: "21:00", seen: {} };
 }
+
+export function estimates(st, t, all) {
+  const days = all ? entitlement(st).limit("estimateHistoryDays") : 1;
+  const rows = st.study.checks.filter(c => days === Infinity || dayKey(c.date) === dayKey(t));
+  const groups = new Map();
+  for (const c of rows) {
+    if (!groups.has(c.taskTag)) groups.set(c.taskTag, []);
+    groups.get(c.taskTag).push(c);
+  }
+  return [...groups].map(([tag, entries]) => ({
+    tag, entries, multiplier: entries.reduce((sum, c) => sum + c.actualMin / c.estimatedMin, 0) / entries.length,
+  }));
+}

@@ -492,3 +492,6 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 @media (max-width: 360px) {
   .tour-actions .btn { padding-inline: 12px; }
 }
+
+.goal { width: 100%; text-align: left; }
+.sheet { overflow-wrap: anywhere; }

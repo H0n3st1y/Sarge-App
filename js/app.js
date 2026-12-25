@@ -136,7 +136,7 @@ function tick() {
         S.state.history.push({ plannedStart: s.start, slipMin: s.plannedMin, subject: s.subject, tag: "Skipped" });
         changed = true;
       } else if (s.actualStart && t >= sessionEnd(s)) {
-        finishSession(s, t, true);
+        finishSession(s, sessionEnd(s), true);
         changed = true;
       }
     }
@@ -193,11 +193,17 @@ function updateLive() {
   document.querySelectorAll("[data-frames]").forEach((x) => (x.textContent = `${TL.frames.length} frames · ${speedLabel(TL.interval)}`));
 }
 
+function requestOutcome(s, actualMin) {
+  s.pending = { taskTag: s.goal || s.title || s.subject, estimatedMin: s.estimate || s.originalMin || s.plannedMin, actualMin, date: s.actualEnd };
+  S.sheet = { kind: "outcome", id: s.id };
+}
+
 function finishSession(s, t, auto) {
   s.status = "done";
   s.actualEnd = t;
   const actual = Math.max(1, Math.round((t - s.actualStart) / MIN));
-  const planned = s.originalMin || s.plannedMin;
+  const planned = s.estimate || s.originalMin || s.plannedMin;
+  requestOutcome(s, actual);
   const before = S.state.factors[s.subject] ?? 1;
   S.state.factors[s.subject] = updateFactor(before, planned, actual);
   // Planned sessions count toward focus time too.
@@ -423,7 +429,10 @@ function sessionView(s) {
       <p class="eyebrow">${esc(s.subject)} · started on its own at ${clock(s.start)}</p>
       <h1>${esc(s.title)}</h1>
       <div class="slip-clock"><span data-since="${s.start}"></span></div>
-      <p class="session-note">Every minute from now is logged as a slip.</p>
+      <div class="goal">
+        <label class="field">What will you finish?<input id="goal" maxlength="80" value="${esc(s.title)}"></label>
+        <label class="field">Estimate in minutes (optional)<input id="estimate" type="number" min="1" max="1440" placeholder="${s.plannedMin}"></label>
+      </div>
       <button class="btn primary big" data-act="checkin" data-id="${s.id}">I'm on it</button>
       ${quitButton(s, locked)}
     </div>`;
@@ -887,6 +896,8 @@ function reportView() {
   return `
     <p class="eyebrow">This week</p>
     <h1>Slip Report</h1>
+    <button class="btn wide" data-sheet="estimates">Honest Estimates</button>
+    ${S.state.sessions.filter(s => s.pending).map(s => `<button class="btn wide" data-act="review" data-id="${s.id}">Check in · ${esc(s.subject)}</button>`).join("")}
     <section class="score">
       <div class="score-num">${r.avgStartGap}<small>min</small></div>
       <p>average start gap</p>
@@ -1058,6 +1069,19 @@ const sheetWrap = (title, body) => `<div class="scrim" data-act="close-sheet"></
 
 function renderSheet() {
   const sh = typeof S.sheet === "string" ? { kind: S.sheet } : S.sheet;
+  if (sh.kind === "outcome") {
+    const c = S.state.sessions.find(s => s.id === sh.id)?.pending;
+    return c ? sheetWrap("Did you finish?", `<p>${esc(c.taskTag)} · ${c.actualMin} min</p>
+      ${["Yes", "Partly", "No"].map(x => `<button class="btn wide" data-act="outcome" data-id="${sh.id}" data-value="${x}">${x}</button>`).join("")}`) : "";
+  }
+  if (sh.kind === "estimates") {
+    const groups = Study.estimates(S.state, now(), sh.all);
+    return sheetWrap("Honest Estimates", `<p class="muted">${sh.all ? "All days" : "Today"} · Estimate → actual</p>
+      ${groups.map(g => `<section class="panel"><b>${esc(g.tag)} · ${g.multiplier.toFixed(2)}×</b>
+        ${g.entries.map(c => `<p>${dayKey(c.date)} · ${c.estimatedMin} → ${c.actualMin} min · ${c.outcome}</p>`).join("")}</section>`).join("") || "<p>Finish a planned block and answer the check-in to see your estimates.</p>"}
+      ${!sh.all ? '<button class="btn wide" data-act="history">All days · Pro</button>' : ""}
+      <button class="btn primary wide" data-act="close-sheet">Done</button>`);
+  }
   if (sh.kind === "upgrade") return sheetWrap("Sarge Pro · $6.99/month", `
     <p>${Study.offers[sh.key]}</p>
     <p class="muted">Preview only. Try Pro with the developer switch in Settings. No charges.</p>
@@ -1293,6 +1317,7 @@ function bail(id) {
   if (S.state.squad) S.state.squad.feed.unshift({ who: S.state.profile.name, text: `quit ${s.subject} ${Math.max(1, Math.round((t - (s.actualStart || s.start)) / MIN))} min in.`, ago: "now" });
   S.sessionOpen = null;
   S.sheet = null;
+  if (s.actualStart) requestOutcome(s, Math.round((t - s.actualStart) / MIN));
   save();
   render();
   toast(S.state.squad?.sample ? "Session quit. Your sample squad would see it." : "Session quit and logged.");
@@ -1320,6 +1345,20 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "review":
+      S.sheet = { kind: "outcome", id };
+      return render();
+    case "outcome":
+      if (!s?.pending) return;
+      st.study.checks.push({ ...s.pending, outcome: el.dataset.value });
+      delete s.pending;
+      S.sheet = null;
+      save();
+      return render();
+    case "history":
+      if (!requireFeature("history")) return;
+      S.sheet = { kind: "estimates", all: true };
+      return render();
     case "tier":
       st.entitlement.pro = !st.entitlement.pro;
       save();
@@ -1357,6 +1396,13 @@ document.addEventListener("click", (e) => {
       S.sheet = null;
       return render();
     case "checkin": {
+      if (!$("#goal")) {
+        S.sessionOpen = id;
+        return render();
+      }
+      if (!$("#estimate").reportValidity()) return;
+      s.goal = $("#goal").value.trim() || s.title || s.subject;
+      s.estimate = Number($("#estimate").value) || s.plannedMin;
       const t = now();
       s.actualStart = t;
       s.slipMin = slipMinutes(s.start, t);
