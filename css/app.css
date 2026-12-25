@@ -65,6 +65,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; }
 html { scroll-padding-block: 76px calc(96px + var(--bottom)); } /* keep focused fields clear of the bars */
+html, #session, #focus, .sheet { scrollbar-color: var(--line-2) transparent; } /* where scrollbars always show */
 body {
   background: var(--bg);
   color: var(--text);
@@ -628,13 +629,14 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 .champion .who { font-weight: 650; }
 
 /* ---------------- Sheets ---------------- */
-.scrim { position: fixed; inset: 0; z-index: 30; background: #050b0899; animation: fade 0.25s; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); transition: opacity 200ms; }
+.scrim { position: fixed; inset: 0; z-index: 30; background: #050b0899; touch-action: none; animation: fade 0.25s; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); transition: opacity 200ms; }
 .sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 31;
   max-height: calc(var(--vh) * 0.9); overflow-y: auto; overscroll-behavior: contain;
   background: var(--bg); border-radius: 30px 30px 0 0;
   padding: 8px 20px calc(var(--bottom) + 22px);
   max-width: 600px; margin: 0 auto;
+  scrollbar-width: thin; clip-path: inset(0 round 30px 30px 0 0); /* the corners round off the scrollbar too */
   border: 1px solid var(--line); border-width: 1px 0 0; /* no shadow: with a canvas inside, Chrome paints its corners black */
   animation: up 420ms var(--spring);
   transition: transform 300ms var(--spring);
@@ -939,7 +941,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   html:not(.framed) .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-items: start; }
   html:not(.framed) .two-col > div > :first-child { margin-top: 0; }
   html:not(.framed) .tl-grid { grid-template-columns: repeat(4, 1fr); }
-  html:not(.framed) .sheet { bottom: auto; top: 50%; left: 50%; right: auto; width: min(560px, 92vw); border-radius: 28px; transform: translate(-50%, -50%); animation: pop-in 360ms var(--spring); max-height: 86vh; }
+  html:not(.framed) .sheet { bottom: auto; top: 50%; left: 50%; right: auto; width: min(560px, 92vw); border-width: 1px; border-radius: 28px; clip-path: inset(0 round 28px); transform: translate(-50%, -50%); animation: pop-in 360ms var(--spring); max-height: 86vh; }
   html:not(.framed) .sheet.page { width: min(640px, 92vw); top: 50%; max-height: 90vh; }
   html:not(.framed) .grabber { display: none; }
   html:not(.framed) #toast { bottom: 28px; }
