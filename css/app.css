@@ -631,10 +631,11 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 /* ---------------- Sheets ---------------- */
 .scrim { position: fixed; inset: 0; z-index: 30; background: #050b0899; touch-action: none; animation: fade 0.25s; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); transition: opacity 200ms; }
 .sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 31;
-  max-height: calc(var(--vh) * 0.9); overflow-y: auto; overscroll-behavior: contain;
+  --hang: 40px; /* reaches below the screen, so the spring never lifts it off the bottom edge */
+  position: fixed; left: 0; right: 0; bottom: calc(var(--hang) * -1); z-index: 31;
+  max-height: calc(var(--vh) * 0.9 + var(--hang)); overflow-y: auto; overscroll-behavior: contain;
   background: var(--bg); border-radius: 30px 30px 0 0;
-  padding: 8px 20px calc(var(--bottom) + 22px);
+  padding: 8px 20px calc(var(--bottom) + var(--hang) + 22px); scroll-padding-bottom: calc(var(--hang) + 16px);
   max-width: 600px; margin: 0 auto;
   scrollbar-width: thin; clip-path: inset(0 round 30px 30px 0 0); /* the corners round off the scrollbar too */
   border: 1px solid var(--line); border-width: 1px 0 0; /* no shadow: with a canvas inside, Chrome paints its corners black */
@@ -715,7 +716,7 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 .pledge { font-size: 18px; font-style: italic; margin: 14px 0; padding: 16px; border-radius: 16px; background: var(--soft); letter-spacing: -0.015em; }
 
 /* ---------------- Settings page (grouped lists, iOS style) ---------------- */
-.sheet.page { top: calc(var(--top) + 12px); max-height: none; padding-bottom: calc(var(--bottom) + 30px); background: var(--bg-2); }
+.sheet.page { top: calc(var(--top) + 12px); max-height: none; padding-bottom: calc(var(--bottom) + var(--hang) + 30px); background: var(--bg-2); }
 .set-group { margin: 22px 0 0; }
 .set-group > h3 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--muted); margin: 0 6px 8px; }
 .set-list { background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; }
@@ -941,7 +942,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   html:not(.framed) .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; align-items: start; }
   html:not(.framed) .two-col > div > :first-child { margin-top: 0; }
   html:not(.framed) .tl-grid { grid-template-columns: repeat(4, 1fr); }
-  html:not(.framed) .sheet { bottom: auto; top: 50%; left: 50%; right: auto; width: min(560px, 92vw); border-width: 1px; border-radius: 28px; clip-path: inset(0 round 28px); transform: translate(-50%, -50%); animation: pop-in 360ms var(--spring); max-height: 86vh; }
+  html:not(.framed) .sheet { --hang: 0px; bottom: auto; top: 50%; left: 50%; right: auto; width: min(560px, 92vw); border-width: 1px; border-radius: 28px; clip-path: inset(0 round 28px); transform: translate(-50%, -50%); animation: pop-in 360ms var(--spring); max-height: 86vh; }
   html:not(.framed) .sheet.page { width: min(640px, 92vw); top: 50%; max-height: 90vh; }
   html:not(.framed) .grabber { display: none; }
   html:not(.framed) #toast { bottom: 28px; }
@@ -995,7 +996,7 @@ html.framed .device-icons i:nth-child(1) { height: 6px; } html.framed .device-ic
 html.framed .device-home { display: block; position: absolute; z-index: 50; bottom: 8px; left: 50%; width: 136px; height: 5px; margin-left: -68px; border-radius: 3px; background: var(--text); opacity: .8; pointer-events: none; }
 html.framed:has(#session:not(:empty), #focus:not(:empty)) .device-home { background: #eef0e2; }
 html.framed .tabbar { left: 10px; right: 10px; }
-html.framed .sheet { max-height: 92%; }
+html.framed .sheet { max-height: calc(92% + var(--hang)); }
 html.framed .sheet.page { top: 46px; max-height: none; }
 html.framed #session::before, html.framed #focus::before { position: absolute; }
 html.framed .welcome { min-height: 100%; }
