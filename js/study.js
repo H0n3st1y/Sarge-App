@@ -7,7 +7,7 @@ export const limits = {
 };
 export const offers = {
   hard: "Hard Mode keeps scheduled blocks running with a 24-hour switch-off delay.",
-  unlock: "Use a typed sentence for an early exit from Hard Mode.",
+  unlock: "Use a typed sentence or printable QR code for an early exit from Hard Mode.",
   auto: "Auto-Replan moves missed blocks to the next open slot.",
   draft: "Draft a day from your tasks, deadlines and study hours.",
   freezes: "Bank a second streak freeze.",

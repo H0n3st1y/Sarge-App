@@ -1,3 +1,4 @@
+import { drawCode, verifyPhoto } from "./unlock.js";
 import * as Art from "./receipt.js";
 import * as Study from "./study.js";
 // Sarge app UI. Plain JS modules, no build step. Runs fully offline once installed.
@@ -329,6 +330,10 @@ function render() {
   updateSheet(S.sheet ? renderSheet() : "");
   document.querySelectorAll("[data-bear]").forEach(canvas =>
     Art.bear(canvas.getContext("2d"), 0, 0, 6, canvas.dataset.bear, selected("outfit")));
+  const qr = $("#exit-code");
+  if (qr) drawCode(qr, S.state.study.token).then(() => {
+    if (qr.isConnected) $("#save-code").href = qr.toDataURL();
+  }).catch(() => toast("Couldn’t load the code. Try again online."));
   const card = $("#receipt");
   if (card) Art.draw(card, Study.daily(S.state, now()), selected("outfit"), selected("design"));
   animateNavigation(previous, fromWelcome);
@@ -1178,6 +1183,11 @@ function receiptView() {
 
 function renderSheet() {
   const sh = typeof S.sheet === "string" ? { kind: S.sheet } : S.sheet;
+  if (sh.kind === "code") return sheetWrap("Hard Mode exit code", `
+    <p>Print this code and put it in another room. During an early exit, take a photo of it instead of typing the sentence.</p>
+    <canvas id="exit-code" aria-label="Your printable exit code"></canvas>
+    <a class="btn wide" id="save-code" download="Sarge-exit.png">Save printable PNG</a>
+    <button class="btn primary wide" data-act="close-sheet">Done</button>`);
   if (sh.kind === "unlock") {
     const s = S.state.sessions.find(x => x.id === sh.id);
     return sheetWrap("End this block early?", `<form id="unlock">
@@ -1185,6 +1195,7 @@ function renderSheet() {
       <p class="panel">${esc(Study.phrase(s, sh.app))}</p>
       <label class="field">Your sentence<input name="phrase" autocomplete="off" autocorrect="off" required></label>
       <button class="btn wide">End block</button>
+      ${S.state.study.token ? '<label class="field scan">Or scan your printed QR to end this block<input id="scan-code" type="file" accept="image/*" capture="environment"></label>' : ""}
       <button type="button" class="btn primary wide" data-act="close-sheet">Stay</button></form>`);
   }
   if (sh.kind === "morning") {
@@ -1303,9 +1314,10 @@ function offlineStatus() {
 function preferences() {
   const p = S.state.study;
   return `<section class="panel"><h2>Hard Mode · Pro</h2>
-    <p class="muted">Scheduled blocks require a typed sentence to exit early. Switching off takes 24 hours and applies to future blocks.</p>
+    <p class="muted">Scheduled blocks require a typed sentence or a printed QR code to exit early. Switching off takes 24 hours and applies to future blocks.</p>
     ${Study.hardEnabled(S.state, now()) && p.offAt ? `<p>Turns off in <b data-until="${p.offAt}"></b></p>` :
       `<button type="button" class="btn wide" data-act="hard">${Study.hardEnabled(S.state, now()) ? "Start switch-off countdown" : "Turn on Hard Mode"}</button>`}
+    <button class="btn wide" data-act="exit-code">Printable exit QR · Pro</button>
     </section><form id="preferences">
     <label class="field">Morning plan<input type="time" name="morning" required value="${p.morning}"></label>
     <label class="field">Shutdown<input type="time" name="shutdown" required value="${p.shutdown}"></label>
@@ -1542,6 +1554,12 @@ document.addEventListener("click", (e) => {
       if (!requireFeature("hard")) return;
       Study.toggleHard(st, now());
       save();
+      return render();
+    case "exit-code":
+      if (!requireFeature("unlock")) return;
+      st.study.token ||= "SARGE-" + Array.from(crypto.getRandomValues(new Uint32Array(4))).join("-");
+      save();
+      S.sheet = "code";
       return render();
     case "unlock":
       if (!s?.hard || !requireFeature("unlock")) return;
@@ -1809,7 +1827,16 @@ function togglePlayer() {
   else api.play();
 }
 
-document.addEventListener("change", (e) => {
+document.addEventListener("change", async (e) => {
+  if (e.target.id === "scan-code" && S.sheet?.kind === "unlock") {
+    const sheet = S.sheet;
+    if (!requireFeature("unlock")) return;
+    const valid = await verifyPhoto(e.target.files[0], S.state.study.token).catch(() => false);
+    if (S.sheet !== sheet) return;
+    e.target.value = "";
+    if (!valid) return toast("Code not recognized. Try a clearer photo or type the sentence.");
+    return bail(sheet.id, sheet.app);
+  }
   if (e.target.id === "pair-subject" || e.target.id === "pair-time") {
     S.draft = { ...S.draft, subject: $("#pair-subject").value, startAt: Number($("#pair-time").value) };
     return render();

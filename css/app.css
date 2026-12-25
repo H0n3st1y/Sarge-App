@@ -517,3 +517,7 @@ button:disabled { opacity: .55; cursor: default; }
 .ritual-links { display: flex; justify-content: space-between; margin-top: 12px; }
 .block-line { border-bottom: 1px solid var(--line); padding: 12px 0; }
 #preferences .field { margin-top: 14px; }
+
+#exit-code { display: block; width: min(100%, 260px); margin: 18px auto; }
+.scan { margin-top: 16px; }
+#save-code { text-decoration: none; }

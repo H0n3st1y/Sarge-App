@@ -9,6 +9,8 @@ const FILES = [
   "js/core.js",
   "js/study.js",
   "js/receipt.js",
+  "js/unlock.js",
+  "js/vendor/qr.js",
   "js/demo.js",
   "js/timelapse.js",
   "js/store.js",
