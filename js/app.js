@@ -1213,7 +1213,10 @@ function renderSheet() {
   if (sh.kind === "morning") {
     const list = sessionsOn(today());
     return sheetWrap("Morning plan", `<p class="muted">${list.length ? "Check today’s study blocks." : "Add a task in Plan to schedule your first block."}</p>
-      ${list.map(s => `<p class="block-line"><b>${clock(s.start)}</b> · ${esc(s.title)} · ${s.plannedMin} min</p>`).join("")}
+      ${list.map(s => `<div class="block-line"><b>${clock(s.start)}</b> · ${esc(s.title)} · ${s.plannedMin} min
+        ${s.status === "upcoming" && !committedDay(s.start) ? `<details><summary>Edit time</summary>
+          <form class="edit-block" data-id="${s.id}"><label class="field">Start time<input name="time" type="time" value="${hm(new Date(s.start).getHours(), new Date(s.start).getMinutes())}" required></label>
+          <button class="btn">Move block</button></form></details>` : ""}</div>`).join("")}
       <button class="btn wide" data-act="draft">Draft my day · Pro</button>
       <p class="muted">Uses Sarge’s local scheduler to rebuild unsigned blocks in deadline order.</p>
       <button class="btn wide" data-tab="plan">Edit tasks and re-plan</button>
@@ -1323,7 +1326,10 @@ function offlineStatus() {
   return { ok: false, text: "Not saved for offline yet. With internet on, close Sarge and open it again." };
 }
 
+const hm = (h, m) => [h, m].map(n => String(n).padStart(2, "0")).join(":");
+
 function preferences() {
+  const w = S.state.window;
   const p = S.state.study;
   return `<section class="panel"><h2>Hard Mode · Pro</h2>
     <p class="muted">Scheduled blocks require a typed sentence or a printed QR code to exit early. Switching off takes 24 hours and applies to future blocks.</p>
@@ -1331,6 +1337,12 @@ function preferences() {
       `<button type="button" class="btn wide" data-act="hard">${Study.hardEnabled(S.state, now()) ? "Start switch-off countdown" : "Turn on Hard Mode"}</button>`}
     <button class="btn wide" data-act="exit-code">Printable exit QR · Pro</button>
     </section><form id="preferences">
+    <h2>Study hours</h2>
+    <div class="two">
+      <label class="field">From<input type="time" name="from" required value="${hm(w.startH, w.startM)}"></label>
+      <label class="field">Until<input type="time" name="until" required value="${hm(w.endH, w.endM)}"></label>
+    </div>
+    <p class="muted">Applies to future scheduling. Existing blocks stay in place.</p>
     <label class="field">Morning plan<input type="time" name="morning" required value="${p.morning}"></label>
     <label class="field">Shutdown<input type="time" name="shutdown" required value="${p.shutdown}"></label>
     <label class="tour-opt"><input type="checkbox" name="reminders" ${p.reminders ? "checked" : ""}> Ritual reminders</label>
@@ -1442,6 +1454,7 @@ function replan(quiet, scheduler = schedule) {
     const left = honestMinutes(k.estimateMin, st.factors[k.subject] ?? 1) - (planned[k.id] || 0);
     return left > 0 ? { ...k, estimateMin: left / (st.factors[k.subject] ?? 1) } : null;
   }).filter(Boolean);
+  st.study.confirmed = null;
   const { blocks, unscheduled } = scheduler(tasks, { now: t, window: st.window, factors: st.factors, busy });
   st.sessions = [
     ...busy,
@@ -1895,6 +1908,13 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target;
+  if (f.matches(".edit-block")) {
+    const s = S.state.sessions.find(x => x.id === f.dataset.id);
+    const [h, m] = f.elements.time.value.split(":").map(Number);
+    if (!Study.editBlock(S.state, s, atTime(now(), h, m), now())) return toast("Choose an open time within your study hours before the deadline.");
+    save();
+    return render();
+  }
   if (f.id === "unlock" && S.sheet?.kind === "unlock") {
     const { id, app } = S.sheet;
     const s = S.state.sessions.find(x => x.id === id);
@@ -1906,6 +1926,10 @@ document.addEventListener("submit", (e) => {
     const data = new FormData(f);
     const p = S.state.study;
     if (data.get("morning") >= data.get("shutdown")) return toast("Set shutdown after your morning plan.");
+    if (data.get("from") >= data.get("until")) return toast("Study hours must start before they end.");
+    const [startH, startM] = data.get("from").split(":").map(Number);
+    const [endH, endM] = data.get("until").split(":").map(Number);
+    S.state.window = { startH, startM, endH, endM };
     p.morning = data.get("morning");
     p.shutdown = data.get("shutdown");
     p.reminders = data.has("reminders");

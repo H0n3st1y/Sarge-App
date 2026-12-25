@@ -180,3 +180,17 @@ export const squadNetwork = {
     return { status: group.status, actor: group.actor };
   },
 };
+
+export function editBlock(st, block, start, t) {
+  if (!block || block.status !== "upcoming" || dayKey(start) !== dayKey(block.start) || start <= t) return false;
+  if (new Date(start).toDateString() === st.commitment?.day) return false;
+  const { startH, startM, endH, endM } = st.window;
+  const end = start + block.plannedMin * MIN;
+  const due = st.tasks.find(task => task.id === block.taskId)?.due;
+  if (start < atTime(start, startH, startM) || end > atTime(start, endH, endM) || end > due) return false;
+  if (st.sessions.some(s => s !== block && ["live", "upcoming"].includes(s.status) &&
+    s.start < end && start < (s.actualStart || s.start) + s.plannedMin * MIN)) return false;
+  block.start = start;
+  st.study.confirmed = null;
+  return true;
+}

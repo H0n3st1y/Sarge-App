@@ -104,3 +104,15 @@ test("unestimated open sessions do not distort the multiplier", () => {
   st.study.checks.push({ taskTag: "Lab", estimatedMin: 20, actualMin: 30, date: t });
   assert.equal(study.estimates(st, t, false)[0].multiplier, 1.5);
 });
+
+test("morning edits protect signed days, deadlines and adjacent blocks", () => {
+  const t = atTime(Date.now(), 8);
+  const block = { start: atTime(t, 9), status: "upcoming", plannedMin: 30, taskId: "x" };
+  const st = { sessions: [block, { ...block, start: atTime(t, 11) }], tasks: [{ id: "x", due: atTime(t, 12) }],
+    window: { startH: 9, startM: 0, endH: 15, endM: 0 }, study: {} };
+  assert.equal(study.editBlock(st, block, atTime(t, 10, 45), t), false);
+  assert.equal(study.editBlock(st, block, atTime(t, 12), t), false);
+  assert.equal(study.editBlock(st, block, atTime(t, 10, 30), t), true);
+  st.commitment = { day: new Date(t).toDateString() };
+  assert.equal(study.editBlock(st, block, atTime(t, 10), t), false);
+});
