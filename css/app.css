@@ -34,8 +34,6 @@
   --link: light-dark(#3c6e4d, #7fb08a); /* green-2 a shade deeper, so small text stays readable on cream */
   --soft: light-dark(#e6efdc, #182a1e);
   --on-green: light-dark(#f6f6e9, #0c130f);
-  --field: #12301f; /* the deep green of hero cards, same in both modes */
-  --field-2: #1d4a30;
   --mint: #a3cc93;
   --cream: #f6f6e9;
   /* signals */
@@ -43,14 +41,11 @@
   --amber-bg: light-dark(#f7ead0, #33281a);
   --red: light-dark(#8a3a36, #eba398);
   --red-bg: light-dark(#f5e2dd, #3a1f1c);
-  --maroon: #7b3a36;
   --ice: light-dark(#2f5d57, #93c9c0); /* streak freezes */
   --ice-bg: light-dark(#dcebe6, #17302c);
-  --shadow: light-dark(#26391f14, #00000066);
   --shadow-2: light-dark(#26391f26, #000000a0);
   /* type */
   --font: "Lexend", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --round: var(--font);
   /* layout */
   --top: env(safe-area-inset-top, 0px);
   --bottom: env(safe-area-inset-bottom, 0px);
@@ -128,7 +123,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 /* Cards with a crop of a painting: --n is its place in art/thumbs.webp. */
 .art-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
 .art-card, .empty.art, .scenery .pic, .works .pic {
-  background: url("../art/thumbs.webp") calc(var(--n) * 100% / 9) var(--y, 45%) / 1000% auto;
+  background: url("../art/thumbs.webp") calc(var(--n) * 100% / 9) 45% / 1000% auto;
 }
 .art-card {
   position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start;
@@ -390,10 +385,6 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .slip-log time { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------------- Squad ---------------- */
-.lede { max-width: 56ch; margin-bottom: 4px; }
-.panel.lead { padding: 22px; }
-.panel.lead h2 { font-size: 21px; margin: 12px 0 6px; }
-.panel.lead .lede { margin-bottom: 18px; }
 .member { display: flex; align-items: center; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
 .member .avatar + span { flex: 1; min-width: 0; }
 #member-form { margin-top: 14px; }
