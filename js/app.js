@@ -124,6 +124,7 @@ function tick() {
     if (s.status === "upcoming" && t >= s.start) {
       // The session starts on its own. No button to dodge: it opens and the slip clock runs.
       s.status = "live";
+      s.hard = Study.hardEnabled(S.state, t);
       changed = true;
       S.sessionOpen = s.id;
       S.sheet = null;
@@ -431,7 +432,7 @@ function pauseView(s) {
     <div class="breath" style="--duration:${S.state.study.pauseSec}s">${LOGO}</div>
     <p>One slow breath. <span data-until="${until}"></span></p>
     <button class="btn primary wide" data-act="resume-work" data-id="${s.id}">Back to work</button>
-    <button class="btn wide" data-act="open-site" data-id="${s.id}" disabled>Open anyway</button>
+    ${s.hard ? unlockButton(s) : `<button class="btn wide" data-act="open-site" data-id="${s.id}" disabled>Open anyway</button>`}
   </div>`;
 }
 
@@ -464,13 +465,18 @@ function sessionView(s) {
     </details>
     <div class="session-actions">
       <button class="btn" data-act="extend" data-id="${s.id}">Need 10 more min</button>
-      <button class="btn" data-act="finish" data-id="${s.id}">Done with the work</button>
+      ${!s.hard ? `<button class="btn" data-act="finish" data-id="${s.id}">Done with the work</button>` : ""}
     </div>
     ${quitButton(s, locked)}
   </div>`;
 }
 
+function unlockButton(s) {
+  return `<button class="link" data-act="unlock" data-id="${s.id}">Hard Mode · Request early exit</button>`;
+}
+
 function quitButton(s, locked) {
+  if (s.hard) return unlockButton(s);
   if (locked) return `<p class="locked-note">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')} Lockdown: quitting is off until ${clock(S.state.ladder.lockdownUntil)} tomorrow.</p>`;
   return `<button class="quit" data-act="quit" data-id="${s.id}">Quit session</button>`;
 }
@@ -1090,6 +1096,15 @@ const sheetWrap = (title, body) => `<div class="scrim" data-act="close-sheet"></
 
 function renderSheet() {
   const sh = typeof S.sheet === "string" ? { kind: S.sheet } : S.sheet;
+  if (sh.kind === "unlock") {
+    const s = S.state.sessions.find(x => x.id === sh.id);
+    return sheetWrap("End this block early?", `<form id="unlock">
+      <p>Type this sentence exactly. This exit counts as a slip.</p>
+      <p class="panel">${esc(Study.phrase(s, sh.app))}</p>
+      <label class="field">Your sentence<input name="phrase" autocomplete="off" autocorrect="off" required></label>
+      <button class="btn wide">End block</button>
+      <button type="button" class="btn primary wide" data-act="close-sheet">Stay</button></form>`);
+  }
   if (sh.kind === "outcome") {
     const c = S.state.sessions.find(s => s.id === sh.id)?.pending;
     return c ? sheetWrap("Did you finish?", `<p>${esc(c.taskTag)} · ${c.actualMin} min</p>
@@ -1182,7 +1197,11 @@ function offlineStatus() {
 
 function preferences() {
   const p = S.state.study;
-  return `<form id="preferences">
+  return `<section class="panel"><h2>Hard Mode · Pro</h2>
+    <p class="muted">Scheduled blocks require a typed sentence to exit early. Switching off takes 24 hours and applies to future blocks.</p>
+    ${Study.hardEnabled(S.state, now()) && p.offAt ? `<p>Turns off in <b data-until="${p.offAt}"></b></p>` :
+      `<button type="button" class="btn wide" data-act="hard">${Study.hardEnabled(S.state, now()) ? "Start switch-off countdown" : "Turn on Hard Mode"}</button>`}
+    </section><form id="preferences">
     <label class="field">Breathing pause (seconds)<input name="pauseSec" type="number" min="1" max="60" value="${p.pauseSec}" required></label>
     <label class="field">Mark missed after (minutes)<input name="missMin" type="number" min="1" max="50" value="${p.missMin}" required></label>
     <button class="btn primary wide">Save settings</button></form>`;
@@ -1322,11 +1341,11 @@ function climb(id) {
   render();
 }
 
-function bail(id) {
+function bail(id, unlockedApp) {
   const t = now();
   const s = S.state.sessions.find((x) => x.id === id);
-  if (!s) return;
-  Study.logSlip(S.state, s, t, s.subject, "Quit");
+  if (!s || s.status !== "live" || (s.hard && !unlockedApp)) return;
+  Study.logSlip(S.state, s, t, unlockedApp || s.subject, unlockedApp ? "Unlocked" : "Quit");
   s.status = "quit";
   s.actualEnd = t;
   if (TL.owner === s.id) TL.stop();
@@ -1367,13 +1386,22 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "hard":
+      if (!requireFeature("hard")) return;
+      Study.toggleHard(st, now());
+      save();
+      return render();
+    case "unlock":
+      if (!s?.hard || !requireFeature("unlock")) return;
+      S.sheet = { kind: "unlock", id, app: s.pause?.app || "a break" };
+      return render();
     case "pause-site":
       if (s?.status !== "live" || !Object.hasOwn(Study.sites, el.dataset.app)) return;
       s.pause = { app: el.dataset.app, until: now() + st.study.pauseSec * 1000 };
       save();
       return render();
     case "open-site":
-      if (!s?.pause || s.status !== "live" || now() < s.pause.until) return;
+      if (s?.hard || !s?.pause || s.status !== "live" || now() < s.pause.until) return;
       Study.logSlip(st, s, now(), s.pause.app, "Opened");
       window.open(Study.sites[s.pause.app], "_blank", "noopener,noreferrer");
       delete s.pause;
@@ -1464,10 +1492,12 @@ document.addEventListener("click", (e) => {
       render();
       return toast("10 more minutes. Sarge will plan this subject longer next time.");
     case "finish":
+      if (s.hard || s.status !== "live") return;
       finishSession(s, now(), false);
       save();
       return render();
     case "quit":
+      if (s.hard) return;
       return quit(id);
     case "climb":
       return climb(id);
@@ -1646,6 +1676,13 @@ document.addEventListener("pointerdown", (e) => {
 document.addEventListener("submit", (e) => {
   e.preventDefault();
   const f = e.target;
+  if (f.id === "unlock" && S.sheet?.kind === "unlock") {
+    const { id, app } = S.sheet;
+    const s = S.state.sessions.find(x => x.id === id);
+    if (!s?.hard || !requireFeature("unlock")) return;
+    if (f.elements.phrase.value !== Study.phrase(s, app)) return toast("Match the sentence exactly.");
+    return bail(id, app);
+  }
   if (f.id === "preferences") {
     const data = new FormData(f);
     const p = S.state.study;

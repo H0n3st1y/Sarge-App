@@ -45,3 +45,19 @@ export const sites = { YouTube: "https://www.youtube.com/", Instagram: "https://
 export function logSlip(st, session, timestamp, app, reason) {
   st.study.slips.push({ sessionId: session.id, timestamp, app, reason });
 }
+
+export function hardEnabled(st, t) {
+  const p = st.study;
+  return entitlement(st).has("hard") && !!p.hard && (!p.offAt || t < p.offAt);
+}
+export function toggleHard(st, t) {
+  if (!entitlement(st).has("hard")) return;
+  const p = st.study;
+  if (!hardEnabled(st, t)) {
+    p.hard = true;
+    p.offAt = null;
+  } else if (!p.offAt) p.offAt = t + LOCKDOWN_MS;
+}
+export function phrase(s, app) {
+  return `I am choosing ${app} over ${s.goal || s.title || s.subject}`;
+}

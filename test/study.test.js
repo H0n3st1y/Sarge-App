@@ -24,3 +24,16 @@ test("history limits apply before averaging per tag", () => {
   st.entitlement = { pro: true };
   assert.equal(study.estimates(st, t, true)[0].multiplier, 2);
 });
+
+test("Hard Mode takes a full 24 hours to disable and repeated requests do not restart it", () => {
+  const st = { study: {} };
+  const t = Date.now();
+  study.toggleHard(st, t);
+  assert.equal(study.hardEnabled(st, t), false);
+  st.entitlement = { pro: true };
+  study.toggleHard(st, t);
+  study.toggleHard(st, t + MIN);
+  study.toggleHard(st, t + 2 * MIN);
+  assert.equal(study.hardEnabled(st, t + 1441 * MIN - 1), true);
+  assert.equal(study.hardEnabled(st, t + 1441 * MIN), false);
+});
