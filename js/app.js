@@ -1161,6 +1161,8 @@ function renderSheet() {
     const list = sessionsOn(today());
     return sheetWrap("Morning plan", `<p class="muted">${list.length ? "Check today’s study blocks." : "Add a task in Plan to schedule your first block."}</p>
       ${list.map(s => `<p class="block-line"><b>${clock(s.start)}</b> · ${esc(s.title)} · ${s.plannedMin} min</p>`).join("")}
+      <button class="btn wide" data-act="draft">Draft my day · Pro</button>
+      <p class="muted">Uses Sarge’s local scheduler to rebuild unsigned blocks in deadline order.</p>
       <button class="btn wide" data-tab="plan">Edit tasks and re-plan</button>
       <button class="btn primary wide" data-act="confirm-day">${S.state.study.confirmed === today() ? "Confirmed · Done" : "Confirm today’s plan"}</button>`);
   }
@@ -1374,7 +1376,7 @@ function shareSheet() {
 
 /* ---------------- actions ---------------- */
 
-function replan(quiet) {
+function replan(quiet, scheduler = schedule) {
   const t = now();
   const st = S.state;
   const keep = (s) => s.status !== "upcoming" || s.start <= t || committedDay(s.start);
@@ -1385,7 +1387,7 @@ function replan(quiet) {
     const left = honestMinutes(k.estimateMin, st.factors[k.subject] ?? 1) - (planned[k.id] || 0);
     return left > 0 ? { ...k, estimateMin: left / (st.factors[k.subject] ?? 1) } : null;
   }).filter(Boolean);
-  const { blocks, unscheduled } = schedule(tasks, { now: t, window: st.window, factors: st.factors, busy });
+  const { blocks, unscheduled } = scheduler(tasks, { now: t, window: st.window, factors: st.factors, busy });
   st.sessions = [
     ...busy,
     ...blocks.map((b) => ({ id: `s-${Math.random().toString(36).slice(2, 9)}`, taskId: b.taskId, title: b.title, subject: b.subject, start: b.start, plannedMin: b.plannedMin, status: "upcoming", actualStart: null, actualEnd: null, slipMin: null, tag: null, quitAttempts: 0 })),
@@ -1463,6 +1465,12 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "draft":
+      if (!requireFeature("draft")) return;
+      if (committedDay(now())) return toast("Today’s signed plan is locked.");
+      if (!st.tasks.some(k => !k.done)) return toast("Add a task in Plan first.");
+      replan(false, Study.planner.draft);
+      return render();
     case "confirm-day":
       st.study.confirmed = today();
       st.study.seen.morning = today();
@@ -1786,9 +1794,9 @@ document.addEventListener("submit", (e) => {
   if (f.id === "preferences") {
     const data = new FormData(f);
     const p = S.state.study;
+    if (data.get("morning") >= data.get("shutdown")) return toast("Set shutdown after your morning plan.");
     p.morning = data.get("morning");
     p.shutdown = data.get("shutdown");
-    if (p.morning >= p.shutdown) return toast("Set shutdown after your morning plan.");
     p.reminders = data.has("reminders");
     if (p.reminders && globalThis.Notification?.permission === "default") {
       Notification.requestPermission().catch(() => toast("Reminders will appear in Sarge."));

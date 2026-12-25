@@ -151,3 +151,8 @@ export function dueRitual(p, t) {
   }).at(-1);
   return due && p.seen[due] !== dayKey(t) ? due : null;
 }
+
+// Replace this adapter when an AI planner is available. Keep deadline and busy-slot constraints.
+export const planner = {
+  draft(tasks, options) { return schedule(tasks, options); },
+};
