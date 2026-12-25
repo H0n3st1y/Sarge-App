@@ -461,11 +461,20 @@ function scenery() {
     const below = $(".tide, .cam-timer", layer)?.nextElementSibling;
     if (below) tideLow = Math.max(.1, Math.min(.5, 1 - (below.offsetTop - 6) / want.view));
     layer.parentElement.style.setProperty("--low", tideLow.toFixed(3)); // the marks in gauge()
+    // With a timer in the middle, only the heading and the timer need a calm patch. Without one, all of the words do.
     const timer = $(".tide", layer);
+    const heading = timer ? $("h1", layer) || $(".eyebrow", layer) : [...layer.children].filter((el) => !el.matches(".boat")).at(-1);
+    want.title = heading.offsetTop + heading.offsetHeight;
     if (timer) want.spot = [timer.offsetLeft + layer.offsetLeft + timer.offsetWidth / 2, timer.offsetTop + timer.offsetHeight / 2, 190, 120];
   } else {
     const words = $(".vista-main", header);
-    Object.assign(want, { art: header.dataset.art, shore: header.offsetTop + header.offsetHeight, shade: words.offsetTop + parseFloat(getComputedStyle(words).paddingTop) });
+    const heading = words.previousElementSibling;
+    Object.assign(want, {
+      art: header.dataset.art,
+      shore: header.offsetTop + header.offsetHeight,
+      title: heading.offsetTop + heading.offsetHeight,
+      shade: words.offsetTop + parseFloat(getComputedStyle(words).paddingTop),
+    });
   }
   if (PAINTINGS[prefs.scenery]) want.art = prefs.scenery;
   scene.show(want, [...(layer || $("#app")).querySelectorAll("[data-boat]")]);

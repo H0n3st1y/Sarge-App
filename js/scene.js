@@ -106,7 +106,8 @@ float wave(float x, float t) {
 }
 
 // One painting at p, moving. fx: loaded, northern lights, rain, specks.
-vec3 painting(sampler2D art, sampler2D map, vec4 box, vec3 sky, vec3 land, vec4 fx, vec2 p, float pool) {
+// The last number is how bright the paint is around this spot, for the shade behind words.
+vec4 painting(sampler2D art, sampler2D map, vec4 box, vec3 sky, vec3 land, vec4 fx, vec2 p, float pool) {
   vec2 uv = (p - box.xy) / box.zw;
   vec3 plain = mix(sky, land, smoothstep(.25, .85, uv.y));
   vec3 m = textureLod(map, uv, 0.).rgb;
@@ -135,7 +136,8 @@ vec3 painting(sampler2D art, sampler2D map, vec4 box, vec3 sky, vec3 land, vec4 
     c = mix(c, 1. - exp(-lit * 1.25), fx.y * min(1., length(drift) * 1.4));
   }
   c += c * smoothstep(.5, .95, lines * .5 + fine * .6) * water * .6; // sun on the ripples
-  return mix(plain, c, fx.x);
+  vec3 around = mix(plain, textureLod(art, uv, 6.).rgb, fx.x);
+  return vec4(mix(plain, c, fx.x), dot(around, vec3(.3, .59, .11)));
 }
 
 float rain(vec2 p) {
@@ -204,27 +206,31 @@ void main() {
     m = 1. - smoothstep(front - 150., front, length(v) + (noise(p * .011 + uTime * .15) - .5) * 120.);
     q += v / (length(v) + .001) * m * (1. - m) * 80.;
   }
-  vec3 c = vec3(0);
-  vec4 fx = mix(uFx0, uFx1, m);
-  if (m < 1.) c = painting(uArt0, uMap0, uBox0, uSky0, uLand0, uFx0, q, pool);
-  if (m > 0.) c = mix(c, painting(uArt1, uMap1, uBox1, uSky1, uLand1, uFx1, q, pool), m);
+  vec4 paint = vec4(0), fx = mix(uFx0, uFx1, m);
+  if (m < 1.) paint = painting(uArt0, uMap0, uBox0, uSky0, uLand0, uFx0, q, pool);
+  if (m > 0.) paint = mix(paint, painting(uArt1, uMap1, uBox1, uSky1, uLand1, uFx1, q, pool), m);
+  vec3 c = paint.rgb;
 
   c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.14); // a touch more color, to make up for the shade
   c += c * crest * .34;
   c += c * uFlash * smoothstep(uSize.y * .6, 0., p.y) * 1.6;
   c = mix(c, uDeep, pool * .38);
   c *= uShade.z;
-  // Shade behind the words: at the top, from uShade.y down, and around uSpot (a timer in the middle).
-  c *= 1. - (1. - smoothstep(0., uShade.x, p.y)) * .46;
-  // Bright paint gets more of it than paint that is dark already, so a dusky lake still shows its detail.
-  // On a wide screen the words are on the left, and the right side stays clear.
-  float bright = dot(c, vec3(.3, .59, .11));
-  float words = smoothstep(uShade.y - 80., uShade.y + 70., p.y) * (uSize.x > 900. ? 1. - smoothstep(.4, .75, p.x / uSize.x) * .75 : 1.);
-  c = mix(c, uDeep, words * mix(.24, .72, smoothstep(.06, .4, bright)));
-  if (uSpot.z > 0.) {
-    vec2 v = (p - uSpot.xy) / uSpot.zw;
-    c *= 1. - .44 * exp(-dot(v, v));
-  }
+  // Words are at the top (down to uShade.x), from uShade.y on, and around uSpot (a timer in the middle).
+  // On a wide screen they keep to the left, and the right side stays clear.
+  float left = uSize.x > 900. ? 1. - smoothstep(.4, .75, p.x / uSize.x) * .75 : 1.;
+  float title = (1. - smoothstep(uShade.x - 10., uShade.x + 170., p.y)) * max(left, .5);
+  float words = smoothstep(uShade.y - 150., uShade.y, p.y) * left;
+  vec2 v = (p - uSpot.xy) / max(uSpot.zw, 1.);
+  float timer = uSpot.z > 0. ? exp(-dot(v, v)) : 0.;
+  // Bright paint gets turned down until cream letters read well on it. Paint that is dark already stays as it is,
+  // so a white sky can't swallow a title and a dusky lake keeps its detail. The second line catches small highlights.
+  float calm = max(max(title, words), min(1., timer * 1.6));
+  c = mix(c, uDeep, words * .22);
+  c *= mix(1., min(1., .38 / (paint.a * uShade.z)), calm);
+  c *= mix(1., min(1., .42 / (dot(c, vec3(.3, .59, .11)) + .001)), calm);
+  c *= 1. - .22 * max(words, timer);
+  c = max(mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1. + .3 * calm), 0.); // darker paint looks grey without this
   c += vec3(1., .95, .72) * specks(p) * fx.w * .5 * (1. - wet);
   if (fx.z > 0.) c += vec3(.7, .78, .8) * rain(p) * fx.z * .3 * (1. - wet * .8);
 
@@ -245,9 +251,9 @@ void main() {
     float size = .8 + h * 1.5, far = length(off);
     float bubble = step(.6, h) * (smoothstep(size + .8, size - .4, far) * .28 + smoothstep(1.2, .2, length(off + size * .35)) * .5);
     sea += uShallow * bubble * smoothstep(6., 40., deep);
-    sea += uShallow * exp(-max(deep, 0.) * .085) * .22;
+    sea += uShallow * exp(-max(deep, 0.) * .085) * .22 * (1. - .7 * timer);
     c = mix(c, sea, wet);
-    c += mix(uShallow, vec3(1), .5) * exp(-abs(deep - .6) * 1.05) * (.3 + .6 * noise(vec2(p.x * .014 + uTime * .3, uTime * .2)));
+    c += mix(uShallow, vec3(1), .5) * exp(-abs(deep - .6) * 1.05) * (.3 + .6 * noise(vec2(p.x * .014 + uTime * .3, uTime * .2))) * (1. - .85 * timer);
   }
   c += (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * .022;
 
@@ -349,7 +355,8 @@ export class Scene {
   // art: a painting. shore: where the page begins, measured from its top. full: cover the screen instead.
   // level: how full of water the screen is, 0 to 1. pan: how far across the painting the view has moved, 0 to 1.
   // Both can be functions, read on every frame. pace: how fast the water follows level.
-  // shade: where the words start. spot: [x, y, width, height] of a timer that needs a calm patch behind it.
+  // title: where the heading ends. shade: where the words start. Both get darker, calmer paint behind them,
+  // and so does spot, a timer: [x, y, width, height].
   // scroll, view: how far the page is scrolled and how much of it shows. still: one picture, no motion.
   show(want, boats = []) {
     const was = this.want;
@@ -399,6 +406,7 @@ export class Scene {
     this.a = this.b;
     this.level = this.read("level");
     this.shade = this.want.shade ?? NOWHERE;
+    this.title = this.want.title ?? 0;
   }
 
   read(key, otherwise = 0) {
@@ -498,6 +506,7 @@ export class Scene {
     this.level = follow(this.level, level, this.read("pace", 1.9));
     const shade = this.want.shade ?? NOWHERE;
     this.shade = Math.abs(shade - this.shade) > 2000 ? shade : follow(this.shade, shade, 5);
+    this.title = follow(this.title, this.want.title ?? 0, 5);
     for (const d of this.drops) d.age += dt;
     this.drops = this.drops.filter((d) => d.age < 2.6);
     // Far-off lightning in the storm: one soft glow every ten seconds or so, never a strobe.
@@ -603,7 +612,7 @@ export class Scene {
     set("uPage", want.dark ? .55 : 1);
     set("uDeep", ...blend("deep"));
     set("uShallow", ...blend("shallow"));
-    set("uShade", want.full ? 210 : 170, this.shade, want.full ? .86 : want.dark ? .82 : .96);
+    set("uShade", this.title, this.shade, want.full ? .86 : want.dark ? .82 : .96);
     set("uSpot", ...(want.spot || [0, 0, 0, 0]));
     const drops = new Float32Array(32);
     this.drops.forEach((d, i) => drops.set([d.x, d.y, d.age, d.strength], i * 4));

@@ -107,7 +107,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 }
 .vista.tall { min-height: calc(var(--still) - 250px - var(--top)); }
 .vista-main { margin-top: auto; padding-top: 72px; }
-.vista .eyebrow { color: #f6f6e9d9; }
+.vista .eyebrow { color: var(--cream); }
 .vista-line { max-width: 36ch; font-size: 16px; color: #f6f6e9e0; }
 .vista .btn { text-shadow: none; }
 .vista .begin { justify-self: start; min-height: 52px; padding-inline: 22px; background: var(--cream); color: #12301f; border: 0; box-shadow: 0 10px 26px -12px #04100a; }
@@ -446,17 +446,17 @@ html:has(> body.in-session) { overflow: hidden; } /* one scrollbar, not the page
 }
 .session .btn, .session .chip { text-shadow: none; }
 .session h1 { font-size: 27px; margin: 0; }
-.session .eyebrow { color: #cfe3c4; }
+.session .eyebrow { color: #e4f1db; }
 .session.late { justify-content: center; }
 .slip-clock { white-space: nowrap; font: 600 clamp(52px, 17vw, 76px)/1 var(--font); letter-spacing: -0.05em; color: #ffb4a8; margin: 28px 0 4px; font-variant-numeric: tabular-nums; }
-.session-note { color: #f6f6e9d9; margin-bottom: 18px; }
+.session-note { color: #f6f6e9f2; margin-bottom: 18px; }
 /* The big number in the middle of the water, and the marks it rises past. */
 .tide { flex: 1; display: grid; align-content: center; justify-items: center; gap: 10px; min-height: min(250px, 34vh); }
 .tide span { font: 600 clamp(76px, 24vw, 104px)/.95 var(--font); letter-spacing: -0.055em; font-variant-numeric: tabular-nums; }
 .tide span.long { font-size: clamp(56px, 18vw, 82px); }
-.tide small { color: #f6f6e9e0; font-size: 15px; }
+.tide small { color: var(--cream); font-size: 15px; }
 .gauge { position: fixed; inset: 0 0 auto auto; width: 30px; height: var(--vh); z-index: -1; pointer-events: none; }
-.gauge i { position: absolute; right: 0; bottom: calc((var(--low) + var(--m) * (var(--high) - var(--low))) * 100%); display: flex; align-items: center; height: 0; padding-right: 13px; font: 600 10.5px/1 var(--font); font-variant-numeric: tabular-nums; color: #f6f6e9d0; }
+.gauge i { position: absolute; right: 0; bottom: calc((var(--low) + var(--m) * (var(--high) - var(--low))) * 100%); display: flex; align-items: center; height: 0; padding-right: 13px; font: 600 10.5px/1 var(--font); font-variant-numeric: tabular-nums; color: var(--cream); text-shadow: 0 0 5px #04100a, 0 0 3px #04100a; }
 .gauge i::after { content: ""; position: absolute; right: 0; width: 9px; height: 1.5px; background: #f6f6e9b0; border-radius: 1px; }
 .gauge i:first-child::after, .gauge i:last-child::after { width: 14px; }
 .gauge i:last-child { padding-right: 18px; }
@@ -476,7 +476,7 @@ html:has(> body.in-session) { overflow: hidden; } /* one scrollbar, not the page
 body.in-session #sheet { color-scheme: dark; color: var(--text); }
 .session .btn:not(.primary) { background: #0b211a99; border-color: #f6f6e92b; }
 .session .btn:not(.primary):hover { background: #12302599; }
-.quit { border: 0; background: none; color: #f6f6e9c9; font-weight: 500; min-height: 44px; padding: 10px 16px; margin-top: 6px; }
+.quit { border: 0; background: none; color: #f6f6e9f2; font-weight: 500; min-height: 44px; padding: 10px 16px; margin-top: 6px; }
 .quit:hover { color: var(--red); }
 .locked-note { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 14px; color: var(--red); font-weight: 600; margin-top: 10px; }
 .locked-note svg { width: 18px; height: 18px; }
@@ -490,10 +490,10 @@ body.in-session #sheet { color-scheme: dark; color: var(--text); }
 .goal { width: 100%; text-align: left; }
 .session.late .goal { margin-top: 10px; }
 .session .field { margin-bottom: 10px; }
-.session .field { color: #f6f6e9d9; }
+.session .field { color: #f6f6e9f2; }
 .session .field input { background: #0b1a16b3; border-color: #f6f6e93d; }
 .session .chip:not(.on) { background: #0b211a99; border-color: #f6f6e933; }
-.session .tags p { color: #f6f6e9c9; }
+.session .tags p { color: #f6f6e9f2; }
 .session .outcome { width: 100%; margin: 4px 0 6px; padding: 18px; border-radius: var(--radius); background: #0b211a99; border: 1px solid #f6f6e921; }
 .outcome p { color: #f6f6e9c9; font-size: 14px; margin: 2px 0 14px; overflow-wrap: anywhere; }
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -934,7 +934,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   html:not(.framed) .tabbar {
     left: 14px; top: 76px; bottom: 14px; right: auto; width: 220px; margin: 0;
     grid-template-columns: 1fr; align-content: start; gap: 4px; padding: 10px;
-    border-radius: 24px; max-width: none;
+    border-radius: 24px; max-width: none; background: color-mix(in srgb, var(--card) 93%, transparent);
   }
   html:not(.framed) .tab { grid-auto-flow: column; justify-content: start; gap: 12px; padding: 12px 14px; min-height: 48px; font-size: 14.5px; letter-spacing: -0.01em; border-radius: 16px; }
   html:not(.framed) .tab-indicator { border-radius: 16px; }
