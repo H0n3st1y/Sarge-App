@@ -109,3 +109,36 @@ export function settleStreak(st, t) {
   }
   return streak;
 }
+
+export const encouragement = {
+  proud: "Strong work. Keep it up.",
+  okay: "Ready when you are.",
+  worried: "Regroup. One step at a time.",
+  disappointed: "Reset. You’ve got this.",
+};
+export function bearMood(slips, planned) {
+  if (!planned) return "okay";
+  const rate = slips / planned;
+  return rate === 0 ? "proud" : rate <= .25 ? "okay" : rate <= .5 ? "worried" : "disappointed";
+}
+export function daily(st, t) {
+  const sameDay = date => dayKey(date) === dayKey(t);
+  const blocks = st.sessions.filter(s => sameDay(s.start));
+  const events = st.study.slips.filter(x => sameDay(x.timestamp));
+  const slips = events.length + blocks.filter(s =>
+    s.status === "skipped" || (s.actualStart && s.slipMin > 2) ||
+    (s.status === "quit" && !events.some(e => e.sessionId === s.id))).length;
+  const longest = st.focus.log.filter(f => sameDay(f.start)).reduce((best, f) => {
+    const stops = events.filter(e => e.sessionId === f.sessionId && e.timestamp >= f.start && e.timestamp <= f.end)
+      .map(e => e.timestamp).sort((a, b) => a - b);
+    if (!stops.length) return Math.max(best, f.focusMin);
+    let prev = f.start;
+    for (const stop of [...stops, f.end]) {
+      best = Math.max(best, Math.round((stop - prev) / MIN));
+      prev = stop;
+    }
+    return best;
+  }, 0);
+  return { date: dayKey(t), planned: blocks.length, finished: blocks.filter(s => s.status === "done").length,
+    slips, longest, mood: bearMood(slips, blocks.length) };
+}

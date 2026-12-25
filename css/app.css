@@ -505,3 +505,9 @@ button:disabled { opacity: .55; cursor: default; }
 
 .study-summary { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 0 0 12px; }
 .study-summary .link { margin-left: auto; }
+
+.bear-button { background: none; padding: 0; border: none; }
+.bear-button canvas { display: block; width: 46px; height: 46px; image-rendering: pixelated; }
+.bear-preview { display: block; margin: auto; }
+.study-summary small { display: block; color: var(--muted); font-size: 13px; }
+.study-summary .link { white-space: nowrap; }

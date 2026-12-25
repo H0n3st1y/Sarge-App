@@ -67,3 +67,8 @@ for (const [paid, cap] of [[false, 1], [true, 2]]) {
     assert.equal(run(22 + cap).days, 0);
   });
 }
+
+test("bear mood uses daily slip rate including threshold boundaries", () => {
+  assert.equal(study.bearMood(0, 0), "okay");
+  assert.deepEqual([0, 1, 2, 3, 6].map(n => study.bearMood(n, 4)), ["proud", "okay", "worried", "disappointed", "disappointed"]);
+});

@@ -8,6 +8,7 @@ const FILES = [
   "js/app.js",
   "js/core.js",
   "js/study.js",
+  "js/receipt.js",
   "js/demo.js",
   "js/timelapse.js",
   "js/store.js",

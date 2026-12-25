@@ -1,3 +1,4 @@
+import * as Art from "./receipt.js";
 import * as Study from "./study.js";
 // Sarge app UI. Plain JS modules, no build step. Runs fully offline once installed.
 import {
@@ -308,6 +309,8 @@ function render() {
   $("#focus").innerHTML = fa ? focusScreen(fa) : "";
   document.body.classList.toggle("in-session", Boolean(s || fa));
   updateSheet(S.sheet ? renderSheet() : "");
+  document.querySelectorAll("[data-bear]").forEach(canvas =>
+    Art.bear(canvas.getContext("2d"), 0, 0, 6, canvas.dataset.bear, selected("outfit")));
   animateNavigation(previous, fromWelcome);
   TL.attach($("[data-cam-slot]"));
   mountPlayer();
@@ -369,10 +372,16 @@ function squadInvite(t) {
   </aside>`;
 }
 
+function selected(key) {
+  return access().has(key) ? S.state.study[key] : null;
+}
+
 function studySummary(t) {
+  const { mood } = Study.daily(S.state, t);
   const streak = Study.settleStreak(S.state, t);
   return `<div class="study-summary">
-    <span>${streak.days} day streak</span>
+    <button class="bear-button" data-sheet="wardrobe" aria-label="${mood} bear, choose outfit"><canvas data-bear="${mood}" width="120" height="120"></canvas></button>
+    <div><b>${Study.encouragement[mood]}</b><small>${streak.days} day streak</small></div>
     <button class="link" data-sheet="freezes">${streak.bank}/${access().limit("streakFreezesMax")} freezes</button>
   </div>`;
 }
@@ -1120,6 +1129,9 @@ function renderSheet() {
       <button class="btn wide">End block</button>
       <button type="button" class="btn primary wide" data-act="close-sheet">Stay</button></form>`);
   }
+  if (sh.kind === "wardrobe") return sheetWrap("Bear outfits", `<canvas class="bear-preview" data-bear="${Study.daily(S.state, now()).mood}" width="120" height="120"></canvas>
+    ${["Classic", "Beanie", "Scarf", "Crown"].map((v, i) => `<button class="btn wide" data-act="outfit" data-value="${v}">${v}${i ? " · Pro" : ""}${(selected("outfit") || "Classic") === v ? " ✓" : ""}</button>`).join("")}
+    <button class="btn primary wide" data-act="close-sheet">Done</button>`);
   if (sh.kind === "freezes") return sheetWrap("Streak freezes", `
     <p>Finish a planned block each day. Every seven study days in a streak earns a freeze. A missed day automatically uses one to protect your streak.</p>
     ${access().has("freezes") ? "<p>You can bank two freezes.</p>" : '<button class="btn wide" data-act="more-freezes">Second freeze · Pro</button>'}
@@ -1406,6 +1418,11 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "outfit":
+      if (el.dataset.value !== "Classic" && !requireFeature("outfit")) return;
+      st.study.outfit = el.dataset.value;
+      save();
+      return render();
     case "more-freezes":
       return requireFeature("freezes");
     case "auto-info":
