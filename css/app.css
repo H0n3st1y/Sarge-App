@@ -879,6 +879,7 @@ html.calm .story-play { display: none; } /* nothing plays by itself then */
 /* Both ways in, in reach the whole time. The last scene has its own. */
 .dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; gap: 10px; padding: 0 var(--side) calc(var(--bottom) + 20px); }
 .dock[inert] { visibility: hidden; }
+.dock:not([inert]) ~ .beat .stack .btn { clip-path: inset(50%); } /* never two pairs at once */
 .dock, .stack { grid-template-columns: 1fr 1.24fr; }
 .dock .btn, .stack .btn { padding-inline: 6px; font-size: clamp(14px, 4vw, 15.5px); min-height: 54px; }
 .welcome .btn { text-shadow: none; }
