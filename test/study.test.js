@@ -82,3 +82,17 @@ test("reminders pick the current ritual once per local day", () => {
   assert.equal(study.dueRitual(p, atTime(t, 9)), null);
   assert.equal(study.dueRitual(p, atTime(t, 21)), "shutdown");
 });
+
+test("shared failure reaches every member and cannot be overwritten", () => {
+  const st = { profile: { name: "Jo" } };
+  const block = {};
+  const api = study.squadNetwork;
+  for (const n of ["A", "B"]) assert.ok(api.join(st, block, n));
+  assert.equal(api.join(st, block, "C"), false);
+  st.entitlement = { pro: true };
+  for (let i = 0; i < 9; i++) assert.ok(api.join(st, block, "member" + i));
+  assert.equal(api.join(st, block, "extra"), false);
+  assert.ok(api.end(block, 42, "B"));
+  assert.equal(api.end(block, 50), false);
+  for (const n of block.group.members) assert.deepEqual(api.result(block, n), { status: "failed", actor: "B" });
+});

@@ -156,3 +156,25 @@ export function dueRitual(p, t) {
 export const planner = {
   draft(tasks, options) { return schedule(tasks, options); },
 };
+
+// Local transport. Every participant reads the same terminal event.
+export const squadNetwork = {
+  join(st, block, name) {
+    const group = block.group ??= { status: "active", members: [st.profile.name] };
+    if (group.status !== "active" || !name || group.members.includes(name)) return false;
+    if (group.members.length >= entitlement(st).limit("squadMaxMembers")) return false;
+    group.members.push(name);
+    return true;
+  },
+  end(block, at, actor = null) {
+    const group = block.group;
+    if (!group || group.status !== "active" || (actor && !group.members.includes(actor))) return false;
+    Object.assign(group, { status: actor ? "failed" : "finished", at, actor });
+    return true;
+  },
+  result(block, member) {
+    const group = block.group;
+    if (!group?.members.includes(member)) return null;
+    return { status: group.status, actor: group.actor };
+  },
+};

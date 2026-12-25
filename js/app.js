@@ -225,6 +225,7 @@ function requestOutcome(s, actualMin) {
 }
 
 function finishSession(s, t, auto) {
+  Study.squadNetwork.end(s, t);
   s.status = "done";
   s.actualEnd = t;
   const actual = Math.max(1, Math.round((t - s.actualStart) / MIN));
@@ -363,6 +364,7 @@ function welcome() {
 function statusPill(s) {
   if (s.status === "done") return isOnTime(s.slipMin) ? `<span class="pill good">On time</span>` : `<span class="pill warn">${s.slipMin} min slip</span>`;
   if (s.status === "skipped") return `<span class="pill bad">${s.movedTo ? "Moved" : "Missed"}</span>`;
+  if (s.group?.status === "failed") return `<span class="pill bad">Failed</span>`;
   if (s.status === "quit") return `<span class="pill bad">Quit</span>`;
   if (s.status === "live") return s.actualStart ? `<span class="pill live">In session</span>` : `<span class="pill bad"><span data-since="${s.start}"></span></span>`;
   return `<span class="pill soft">Starts <b data-until="${s.start}"></b></span>`;
@@ -503,6 +505,7 @@ function sessionView(s) {
     ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div>` : `<div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin} min</small></div></div>
     ${TL.supported() && !TL.active ? `<button class="btn tl-start" data-act="session-tl" data-id="${s.id}">${svg(CAM_ICON)} Record a time-lapse</button>` : ""}`}
     ${s.slipMin > ON_TIME_MIN && !s.tag ? `<div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip" data-act="tag" data-id="${s.id}" data-tag="${g}">${g}</button>`).join("")}</div></div>` : ""}
+    ${groupControls(s)}
     <details class="distractions"><summary>Blocked sites in Sarge</summary>
       <p class="muted">Only links opened here trigger a pause.</p>
       ${Object.keys(Study.sites).map(app => `<button class="chip" data-act="pause-site" data-app="${app}" data-id="${s.id}">${app}</button>`).join("")}
@@ -1094,11 +1097,37 @@ function postSheet() {
     <button class="btn primary wide" data-act="post-send" ${post ? "" : "disabled"}>Post to Squad</button>`;
 }
 
+function sharedSummary() {
+  const latest = S.state.sessions.filter(s => s.group).sort((a, b) => b.start - a.start)[0];
+  const result = latest && Study.squadNetwork.result(latest, S.state.profile.name);
+  return `<section class="panel">
+    <h2>Shared blocks · Local demo</h2>
+    <p class="muted">Invite sample members during a scheduled block. If anyone quits or opens a blocked site, the group fails together.</p>
+    ${result ? `<p class="block-line">${esc(latest.subject)} · ${result.status}${result.actor ? " · Ended by " + esc(result.actor) : ""}</p><p>${latest.group.members.map(esc).join(", ")}</p>` : ""}
+    <button class="link" data-act="squad-limit">${access().limit("squadMaxMembers")} members including you · Squad limits</button>
+  </section>`;
+}
+
+function groupControls(s) {
+  const names = s.group?.members || [S.state.profile.name];
+  const candidates = [...new Set([...(S.state.squad?.members || []).map(m => m.name),
+    "Maya", "Ethan", "Priya", "Ari", "Noah", "Lena", "Leo", "Alex", "Sam", "Jules", "Kai", "Remy"])]
+    .filter(n => !names.includes(n));
+  return `<details class="distractions" ${s.group ? "open" : ""}>
+    <summary>Shared block · ${names.length}/${access().limit("squadMaxMembers")}</summary>
+    <p class="muted">Local simulation. One person quitting or opening a blocked site ends the block for everyone.</p>
+    <div class="chips">${candidates.slice(0, 3).map(name => `<button class="chip" data-act="join-group" data-id="${s.id}" data-name="${esc(name)}">+ ${esc(name)}</button>`).join("")}</div>
+    ${names.length > 1 ? `<p>Joined · ${names.map(esc).join(", ")}</p>
+      <button class="link" data-act="mock-break" data-id="${s.id}">Simulate ${esc(names[1])} quitting</button>` : ""}
+  </details>`;
+}
+
 function squadView() {
   const sq = S.state.squad;
   if (!sq) {
     return `<p class="eyebrow">Squad</p><h1>Squad</h1>
       ${flexStrip()}
+      ${sharedSummary()}
       <div class="empty"><p>Your study time stays on this device. Try Jordan’s demo in Settings to see squad invites and FLEX rankings.</p></div>`;
   }
   const t = now();
@@ -1111,6 +1140,7 @@ function squadView() {
     <p class="eyebrow">Squad</p>
     <h1>Your Squad</h1>
     <div class="sample-note">Sample squad. Posts and invites stay on this device.</div>
+    ${sharedSummary()}
     <div class="post-actions">
       <button class="btn primary" data-act="post-open" data-type="pairup">${svg('<circle cx="9" cy="8" r="3.5"/><circle cx="16.5" cy="9" r="2.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 3v4M17 5h4"/>')} Pair up</button>
       <button class="btn" data-act="post-open" data-type="flex">${svg(POST_ICON)} Flex</button>
@@ -1180,8 +1210,9 @@ function renderSheet() {
     ${access().has("freezes") ? "<p>You can bank two freezes.</p>" : '<button class="btn wide" data-act="more-freezes">Second freeze · Pro</button>'}
     <button class="btn primary wide" data-act="close-sheet">Done</button>`);
   if (sh.kind === "outcome") {
-    const c = S.state.sessions.find(s => s.id === sh.id)?.pending;
-    return c ? sheetWrap("Did you finish?", `<p>${esc(c.taskTag)} · ${c.actualMin} min</p>
+    const block = S.state.sessions.find(s => s.id === sh.id);
+    const c = block?.pending;
+    return c ? sheetWrap("Did you finish?", `${block.group?.actor ? `<p class="block-line">Shared block failed · Ended by ${esc(block.group.actor)}</p>` : ""}<p>${esc(c.taskTag)} · ${c.actualMin} min</p>
       ${["Yes", "Partly", "No"].map(x => `<button class="btn wide" data-act="outcome" data-id="${sh.id}" data-value="${x}">${x}</button>`).join("")}`) : "";
   }
   if (sh.kind === "estimates") {
@@ -1382,7 +1413,7 @@ function replan(quiet, scheduler = schedule) {
   const keep = (s) => s.status !== "upcoming" || s.start <= t || committedDay(s.start);
   const busy = st.sessions.filter(keep);
   const planned = {};
-  for (const s of busy) if (s.taskId && s.status !== "skipped" && s.status !== "quit") planned[s.taskId] = (planned[s.taskId] || 0) + s.plannedMin;
+  for (const s of busy) if (s.taskId && s.status !== "skipped" && s.status !== "failed" && s.status !== "quit") planned[s.taskId] = (planned[s.taskId] || 0) + s.plannedMin;
   const tasks = st.tasks.filter((k) => !k.done).map((k) => {
     const left = honestMinutes(k.estimateMin, st.factors[k.subject] ?? 1) - (planned[k.id] || 0);
     return left > 0 ? { ...k, estimateMin: left / (st.factors[k.subject] ?? 1) } : null;
@@ -1420,10 +1451,23 @@ function climb(id) {
   render();
 }
 
+function failGroup(s, actor) {
+  const t = now();
+  if (!Study.squadNetwork.end(s, t, actor)) return;
+  s.status = "failed";
+  s.actualEnd = t;
+  if (TL.owner === s.id) TL.stop();
+  S.sessionOpen = null;
+  requestOutcome(s, Math.round((t - s.actualStart) / MIN));
+  save();
+  render();
+}
+
 function bail(id, unlockedApp) {
   const t = now();
   const s = S.state.sessions.find((x) => x.id === id);
   if (!s || s.status !== "live" || (s.hard && !unlockedApp)) return;
+  Study.squadNetwork.end(s, t, S.state.profile.name);
   Study.logSlip(S.state, s, t, unlockedApp || s.subject, unlockedApp ? "Unlocked" : "Quit");
   s.status = "quit";
   s.actualEnd = t;
@@ -1503,6 +1547,19 @@ document.addEventListener("click", (e) => {
       if (!s?.hard || !requireFeature("unlock")) return;
       S.sheet = { kind: "unlock", id, app: s.pause?.app || "a break" };
       return render();
+    case "squad-limit":
+      if (requireFeature("squad")) toast("Your squad can include 12 people.");
+      return;
+    case "join-group":
+      if (!s?.actualStart || s.status !== "live") return;
+      if (!Study.squadNetwork.join(st, s, el.dataset.name)) {
+        if (requireFeature("squad")) toast("This squad is full.");
+        return;
+      }
+      save();
+      return render();
+    case "mock-break":
+      return failGroup(s, s.group.members[1]);
     case "pause-site":
       if (s?.status !== "live" || !Object.hasOwn(Study.sites, el.dataset.app)) return;
       s.pause = { app: el.dataset.app, until: now() + st.study.pauseSec * 1000 };
@@ -1513,6 +1570,7 @@ document.addEventListener("click", (e) => {
       Study.logSlip(st, s, now(), s.pause.app, "Opened");
       window.open(Study.sites[s.pause.app], "_blank", "noopener,noreferrer");
       delete s.pause;
+      if (s.group) return failGroup(s, st.profile.name);
       save();
       return render();
     case "resume-work":
