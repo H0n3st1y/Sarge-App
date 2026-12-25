@@ -183,8 +183,10 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .hero p { color: #f6f6e9e0; max-width: 34ch; }
 .hero-kicker { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: #f6f6e9e0; display: flex; align-items: center; gap: 8px; }
 [role="timer"] { white-space: nowrap; }
-.digit { display: inline-block; width: .65em; text-align: center; font-style: normal; }
-.digit.fresh { animation: bubble 340ms var(--settle); }
+.digit { position: relative; display: inline-block; width: .65em; text-align: center; font-style: normal; }
+.digit i { display: inline-block; font-style: normal; }
+.digit[data-was] i { animation: bubble 420ms var(--settle); }
+.digit[data-was]::before { content: attr(data-was); position: absolute; inset: 0; opacity: 0; animation: drift-off 420ms ease-out; }
 .hero-big .digit, .tide .digit, .slip-clock .digit, .cam-timer .digit { width: .605em; }
 .hero-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; margin: 8px 0 0; }
 .hero-big span { font: 600 64px/0.95 var(--font); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
@@ -467,7 +469,7 @@ html:has(> body.in-session) { overflow: hidden; } /* one scrollbar, not the page
 .session-actions .btn { font-size: 14.5px; padding-inline: 12px; }
 .session-actions .btn:only-child { grid-column: 1 / -1; }
 /* Popups over a session are dark too. Setting the color again makes light-dark() pick the dark ink. */
-body.in-session #sheet { color-scheme: dark; color: var(--text); }
+#sheet.dark { color-scheme: dark; color: var(--text); }
 .session .btn:not(.primary) { background: #0b211a99; border-color: #f6f6e92b; }
 .session .btn:not(.primary):hover { background: #12302599; }
 .quit { border: 0; background: none; color: #f6f6e9f2; font-weight: 500; min-height: 44px; padding: 10px 16px; margin-top: 6px; }
@@ -854,7 +856,8 @@ body #toast.over-sheet.show { transform: translate(-50%, 0) scale(1); }
 @keyframes ascend { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @keyframes ping { 0% { box-shadow: 0 0 0 0 currentColor; } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
 @keyframes node { 50% { box-shadow: 0 0 0 10px color-mix(in srgb, var(--green-2) 8%, transparent); } }
-@keyframes bubble { from { opacity: 0; transform: translateY(.22em); } }
+@keyframes bubble { from { opacity: 0; transform: translateY(.2em); } }
+@keyframes drift-off { from { opacity: 1; } to { opacity: 0; transform: translateY(-.2em); } }
 @keyframes ring-out { from { opacity: .85; transform: scale(.12); } to { opacity: 0; transform: scale(1); } }
 @keyframes drift { to { transform: translateX(-60px); } }
 @keyframes breathe-in { 0% { opacity: 0; } 12%, 42% { opacity: 1; } 56%, 100% { opacity: 0; } }

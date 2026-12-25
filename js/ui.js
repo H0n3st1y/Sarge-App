@@ -42,7 +42,7 @@ if (!CSS.supports("color", "light-dark(#000, #fff)")) {
   const pairs = [...list].map((name) => [name, ...(/light-dark\((.+), (.+)\)/.exec(list.getPropertyValue(name)) || []).slice(1)]).filter((pair) => pair[2]);
   const palette = (n) => pairs.map((pair) => `${pair[0]}:${pair[n]}`).join(";");
   const style = document.createElement("style");
-  style.textContent = `:root{${palette(1)}} :root[data-theme="dark"],.vista,#session,#focus,body.in-session #sheet{${palette(2)}}`;
+  style.textContent = `:root{${palette(1)}} :root[data-theme="dark"],.vista,#session,#focus,#sheet.dark{${palette(2)}}`;
   document.head.append(style);
 }
 

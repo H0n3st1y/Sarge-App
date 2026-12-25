@@ -183,7 +183,7 @@ function tick() {
 
 // Lexend's digits have different widths, so a running clock would shuffle sideways every second.
 // Each digit gets a box of the same width, and screen readers get the whole time as one label.
-// A digit that changed rises into place like a bubble. The rest stay still.
+// A digit that changed rises into place like a bubble while the old one drifts off. The rest stay still.
 function setTimer(el, text) {
   const was = el.getAttribute("aria-label");
   if (was === text) return;
@@ -192,8 +192,12 @@ function setTimer(el, text) {
   el.classList.toggle("long", text.length > 5);
   el.replaceChildren(...[...text].map((ch, i) => {
     if (!/\d/.test(ch)) return ch;
-    const fresh = was?.length === text.length && was[i] !== ch;
-    return Object.assign(document.createElement("i"), { className: fresh ? "digit fresh" : "digit", textContent: ch });
+    const box = document.createElement("i"), digit = document.createElement("i");
+    box.className = "digit";
+    digit.textContent = ch;
+    box.append(digit);
+    if (was?.length === text.length && was[i] !== ch) box.dataset.was = was[i];
+    return box;
   }));
 }
 
@@ -354,6 +358,7 @@ function updateSheet(markup) {
   const scroll = same ? panel.scrollTop : 0;
   const fields = same ? formValues(panel) : [];
   root.classList.toggle("replacing", Boolean(open && !same));
+  root.classList.toggle("dark", document.body.classList.contains("in-session")); // one that is on its way out keeps its colors
   root.inert = false;
   root.innerHTML = markup;
   const next = $(".sheet", root);
@@ -372,13 +377,17 @@ function updateSheet(markup) {
 // Study blocks and the focus timer cover the page. A new stage starts at the top, a redraw of the same one stays put.
 function drawLayer(id, markup, stage = "") {
   const layer = $(id);
-  const fresh = layer.dataset.stage !== stage;
+  const before = layer.dataset.stage;
   layer.innerHTML = markup || "";
-  if (!fresh) return;
+  if (before === stage) return;
   layer.dataset.stage = stage;
   layer.scrollTop = 0;
-  // The words come up once the painting has reached them.
-  if (markup && !noMotion()) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 350, easing: "ease-out", fill: "backwards" });
+  if (!markup || noMotion()) return;
+  // Everything comes up once the painting has flooded down to it. Between two stages it is there already.
+  for (const el of $(".session", layer).children) {
+    const down = el.matches(".gauge") ? 1 : el.matches(".boat") ? .5 : Math.max(0, el.offsetTop / layer.clientHeight - .35) / .65;
+    el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: before ? 60 + 160 * down : 240 + 760 * down, easing: "ease-out", fill: "backwards" });
+  }
 }
 
 function animateNavigation(previous, fromWelcome) {
@@ -426,17 +435,16 @@ const scene = new Scene($("#scene"));
 let backdrop = null; // the same scene on the wall behind the phone, in presenter mode
 
 // How full of water the screen is when that much of the time has passed (0 to 1).
-// It starts right above the buttons, so the boat has room to float at any screen size.
-const TIDE_HIGH = .85;
-let tideLow = .27;
-const tideLevel = (done) => tideLow + (TIDE_HIGH - tideLow) * Math.max(0, Math.min(1, done));
+// It starts right above the buttons and ends a boat's height below the heading, at any screen size.
+let tideLow = .27, tideHigh = .85;
+const tideLevel = (done) => tideLow + (tideHigh - tideLow) * Math.max(0, Math.min(1, done));
 
 // A block, a pause or a break covers the screen: which painting, and how high the water stands in it.
 function coverScene(s, fa) {
   if (s?.pause) {
     // Swells while you breathe in, sinks while you breathe out.
     const left = () => Math.max(0, (s.pause.until - now()) / (S.state.study.pauseSec * 1000));
-    return { art: "pond", pace: 5, level: () => .17 + .25 * Math.sin(Math.PI * Math.min(1, left())) ** 2 };
+    return { art: "pond", pace: 5, level: () => tideLow + Math.min(.26, tideHigh - tideLow) * Math.sin(Math.PI * Math.min(1, left())) ** 2 };
   }
   if (s && !s.actualStart) return { art: "storm", level: .17 };
   if (s) {
@@ -463,11 +471,15 @@ function scenery() {
     // On a phone lying on its side the buttons are next to the time, so there the tide can start lower.
     const beside = below && below.offsetTop < clock.offsetTop + clock.offsetHeight / 2;
     if (below) tideLow = beside ? .14 : Math.max(.1, Math.min(.5, 1 - (below.offsetTop - 6) / want.view));
-    layer.parentElement.style.setProperty("--low", tideLow.toFixed(3)); // the marks in gauge()
     // With a timer in the middle, only the heading and the timer need a calm patch. Without one, all of the words do.
     const timer = $(".tide", layer);
-    const heading = timer ? $("h1", layer) || $(".eyebrow", layer) : [...layer.children].filter((el) => !el.matches(".boat")).at(-1);
-    want.title = heading.offsetTop + heading.offsetHeight;
+    const end = (el) => el.offsetTop + el.offsetHeight;
+    const heading = $("h1", layer) || $(".eyebrow", layer);
+    want.title = end(timer ? heading : [...layer.children].filter((el) => !el.matches(".boat")).at(-1));
+    const roof = $(".breath b", layer) || heading; // high water leaves room for the boat below these words
+    tideHigh = beside ? .85 : Math.max(tideLow + .08, Math.min(.85, 1 - (end(roof) + 74) / want.view));
+    layer.parentElement.style.setProperty("--low", tideLow.toFixed(3)); // the marks in gauge()
+    layer.parentElement.style.setProperty("--high", tideHigh.toFixed(3));
     if (timer) {
       want.spot = [timer.offsetLeft + layer.offsetLeft + timer.offsetWidth / 2, timer.offsetTop + timer.offsetHeight / 2, 190, 120];
       const digits = $("span", timer); // the breathing pause has words there instead
@@ -585,7 +597,11 @@ function render() {
     return;
   }
   const views = { today: todayView, focus: focusView, plan: planView, report: reportView, squad: squadView };
-  app.innerHTML = `
+  const s = runningSession();
+  const fa = S.state.focus.active;
+  // When a session comes in over the page, the page fades out just as it was. Later renders catch it up, unseen.
+  const flooding = (s || fa) && !document.body.classList.contains("in-session") && $(".tabbar");
+  if (!flooding) app.innerHTML = `
     <header class="top">
       <div class="brand">${LOGO}<span>Sarge</span><b class="top-title" aria-hidden="true">${PAGE_TITLES[S.tab]}</b></div>
       <button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg(GEAR)}</button>
@@ -595,9 +611,7 @@ function render() {
       ${TABS.map(([k, label, p]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ""}>${S.tab === k ? '<span class="tab-indicator" aria-hidden="true"></span>' : ""}${svg(p)}<span>${label}</span></button>`).join("")}
       <button class="rail-foot" data-act="pref-toggle" data-k="frame"><b>Presenter mode <span class="kbd">P</span></b>Show Sarge in a phone for projecting</button>
     </nav>`;
-  const s = runningSession();
   drawLayer("#session", s && sessionView(s), s && `${s.id} ${s.pause ? "pause" : s.actualStart ? "water" : "late"}`);
-  const fa = S.state.focus.active;
   drawLayer("#focus", fa && focusScreen(fa), fa?.phase);
   // The page comes back from behind the water at its top, where the painting is.
   if (document.body.classList.contains("in-session") && !s && !fa) scrollToTop();
@@ -615,7 +629,7 @@ function render() {
   }).catch(() => toast("Couldn’t load the code. Try again online."));
   drawReceipt();
   showScenery();
-  const navigated = animateNavigation(previous, fromWelcome);
+  const navigated = !flooding && animateNavigation(previous, fromWelcome);
   reveal($(".screen"), navigated);
   TL.attach($("[data-cam-slot]"));
   mountPlayer();
@@ -813,7 +827,7 @@ const tide = (time, label) => `<div class="tide">${time}<small>${label}</small><
 function gauge(min) {
   const step = min <= 20 ? 5 : min <= 70 ? 10 : min <= 120 ? 20 : 30;
   const marks = Array.from({ length: Math.floor(min / step) + 1 }, (_, i) => i * step).filter((m) => m === 0 || min - m >= step * .6);
-  return `<div class="gauge" style="--high:${TIDE_HIGH}" aria-hidden="true">${[...marks, min].map((m) => `<i style="--m:${(m / min).toFixed(3)}">${m || ""}</i>`).join("")}</div>`;
+  return `<div class="gauge" aria-hidden="true">${[...marks, min].map((m) => `<i style="--m:${(m / min).toFixed(3)}">${m || ""}</i>`).join("")}</div>`;
 }
 
 function sessionView(s) {
