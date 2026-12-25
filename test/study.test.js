@@ -37,3 +37,18 @@ test("Hard Mode takes a full 24 hours to disable and repeated requests do not re
   assert.equal(study.hardEnabled(st, t + 1441 * MIN - 1), true);
   assert.equal(study.hardEnabled(st, t + 1441 * MIN), false);
 });
+
+test("replan respects working hours, occupied slots, deadlines and tier", () => {
+  const t = atTime(Date.now(), 8);
+  const hours = { startH: 9, startM: 0, endH: 11, endM: 0 };
+  const busy = [{ start: atTime(t, 9, 15), plannedMin: 60 }];
+  assert.equal(study.findSlot(t, 30, hours, busy), atTime(t, 10, 15));
+  assert.equal(study.findSlot(t, 50, hours, busy), atTime(addDays(t, 1), 9));
+  assert.equal(study.findSlot(t, 50, hours, busy, atTime(t, 11)), null);
+  const st = { window: hours, tasks: [], sessions: busy };
+  const missed = { plannedMin: 30, status: "skipped" };
+  assert.equal(study.moveMissed(st, missed, t), null);
+  st.entitlement = { pro: true };
+  assert.equal(study.moveMissed(st, missed, t), atTime(t, 10, 15));
+  assert.equal(st.sessions.length, 2);
+});

@@ -61,3 +61,31 @@ export function toggleHard(st, t) {
 export function phrase(s, app) {
   return `I am choosing ${app} over ${s.goal || s.title || s.subject}`;
 }
+
+export function findSlot(now, minutes, hours, sessions, due = Infinity, signedDay) {
+  const busy = sessions.filter(s => !["skipped", "quit"].includes(s.status));
+  for (let d = 0; d < 14; d++) {
+    const day = addDays(now, d);
+    if (new Date(day).toDateString() === signedDay) continue;
+    const end = Math.min(due, atTime(day, hours.endH, hours.endM));
+    const first = Math.max(roundUp(now + MIN), atTime(day, hours.startH, hours.startM));
+    for (let t = first; t + minutes * MIN <= end; t += 5 * MIN) {
+      if (busy.every(s => t + minutes * MIN <= s.start ||
+        t >= (s.actualEnd || (s.actualStart || s.start) + s.plannedMin * MIN))) return t;
+    }
+  }
+  return null;
+}
+
+export function moveMissed(st, s, t) {
+  if (!entitlement(st).has("auto")) return null;
+  const task = st.tasks.find(k => k.id === s.taskId);
+  if (task?.done) return null;
+  const start = findSlot(t, s.plannedMin, st.window, st.sessions, task?.due, st.commitment?.day);
+  if (!start) return null;
+  const { title, subject, taskId, plannedMin } = s;
+  st.sessions.push({ id: `s-${Math.random().toString(36).slice(2)}`, start, taskId, title, subject,
+    plannedMin, status: "upcoming", actualStart: null, actualEnd: null, quitAttempts: 0 });
+  s.movedTo = start;
+  return start;
+}

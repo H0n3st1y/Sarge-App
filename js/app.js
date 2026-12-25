@@ -130,8 +130,12 @@ function tick() {
       S.sheet = null;
     }
     if (s.status === "live") {
-      if (!s.actualStart && t >= s.start + s.plannedMin * MIN) {
+      if (!s.actualStart && t >= s.start + Math.min(s.plannedMin, S.state.study.missMin) * MIN) {
         s.status = "skipped";
+        if (S.sessionOpen === s.id) S.sessionOpen = null;
+        const moved = Study.moveMissed(S.state, s, t);
+        if (moved) toast(`Moved ${s.subject} to ${dayKey(moved) === today() ? "" : dayKey(moved) + " "}${clock(moved)}`);
+        else if (access().has("auto")) toast("Missed block. No open slot before the deadline.");
         s.slipMin = s.plannedMin;
         if (TL.owner === s.id) TL.stop(); // never checked in: nothing worth keeping
         S.state.history.push({ plannedStart: s.start, slipMin: s.plannedMin, subject: s.subject, tag: "Skipped" });
@@ -335,7 +339,7 @@ function welcome() {
 
 function statusPill(s) {
   if (s.status === "done") return isOnTime(s.slipMin) ? `<span class="pill good">On time</span>` : `<span class="pill warn">${s.slipMin} min slip</span>`;
-  if (s.status === "skipped") return `<span class="pill bad">Skipped</span>`;
+  if (s.status === "skipped") return `<span class="pill bad">${s.movedTo ? "Moved" : "Missed"}</span>`;
   if (s.status === "quit") return `<span class="pill bad">Quit</span>`;
   if (s.status === "live") return s.actualStart ? `<span class="pill live">In session</span>` : `<span class="pill bad"><span data-since="${s.start}"></span></span>`;
   return `<span class="pill soft">Starts <b data-until="${s.start}"></b></span>`;
@@ -377,9 +381,10 @@ function todayView() {
     <p class="eyebrow">${d.toLocaleDateString("en-US", isDemo() ? { weekday: "long" } : { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
     <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>
     ${squadInvite(t)}
+    ${!access().has("auto") && list.some(s => s.status === "skipped" && !s.movedTo) ? '<button class="link" data-act="auto-info">Move missed blocks with Auto-Replan · Pro</button>' : ""}
     ${!list.length ? `<section class="hero done"><h2>No sessions today</h2><p>Add an assignment to schedule study time around your deadlines.</p><button class="btn primary wide" data-tab="plan">Plan your week</button><button class="btn wide" data-tab="focus">Start a focus block</button></section>` : ""}
     ${list.length ? `<div class="agenda"><div>
-    ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">All done</div><h2>Nothing left today.</h2><p>Your evening is free. Want extra reps?</p><button class="btn wide" data-tab="focus">Start a focus block</button></section>`}
+    ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">Schedule clear</div><h2>Nothing left today.</h2><p>Your evening is free. Want extra reps?</p><button class="btn wide" data-tab="focus">Start a focus block</button></section>`}
     ${locked ? `<div class="commit-strip">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')}<span>Plan locked · Signed ${esc(signedLabel())}</span></div>` : ""}
     </div><div>
     <div class="section-head"><h2>Today's plan</h2><span>${list.filter((s) => s.status === "done").length} of ${list.length} done</span></div>
@@ -1203,6 +1208,7 @@ function preferences() {
       `<button type="button" class="btn wide" data-act="hard">${Study.hardEnabled(S.state, now()) ? "Start switch-off countdown" : "Turn on Hard Mode"}</button>`}
     </section><form id="preferences">
     <label class="field">Breathing pause (seconds)<input name="pauseSec" type="number" min="1" max="60" value="${p.pauseSec}" required></label>
+    <p class="muted">Pro automatically moves missed blocks to the next opening.</p>
     <label class="field">Mark missed after (minutes)<input name="missMin" type="number" min="1" max="50" value="${p.missMin}" required></label>
     <button class="btn primary wide">Save settings</button></form>`;
 }
@@ -1386,6 +1392,8 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "auto-info":
+      return requireFeature("auto");
     case "hard":
       if (!requireFeature("hard")) return;
       Study.toggleHard(st, now());
