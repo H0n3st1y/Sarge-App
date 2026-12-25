@@ -89,3 +89,23 @@ export function moveMissed(st, s, t) {
   s.movedTo = start;
   return start;
 }
+
+// Settle each calendar date once. Today remains open until a block finishes.
+export function settleStreak(st, t) {
+  const cap = entitlement(st).limit("streakFreezesMax");
+  const done = new Set(st.sessions.filter(s => s.status === "done").map(s => dayKey(s.actualEnd || s.start)));
+  const first = st.sessions.reduce((a, s) => Math.min(a, s.start), t);
+  const streak = st.study.streak ??= { days: 0, bank: 0, next: atTime(first, 0) };
+  streak.bank = Math.min(streak.bank, cap);
+  const today = atTime(t, 0);
+  while (streak.next <= today) {
+    if (done.has(dayKey(streak.next))) {
+      streak.days++;
+      if (streak.days % 7 === 0) streak.bank = Math.min(cap, streak.bank + 1);
+    } else if (streak.next === today) break;
+    else if (streak.days && streak.bank) streak.bank--;
+    else streak.days = 0;
+    streak.next = addDays(streak.next, 1);
+  }
+  return streak;
+}

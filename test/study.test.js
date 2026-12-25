@@ -52,3 +52,18 @@ test("replan respects working hours, occupied slots, deadlines and tier", () => 
   assert.equal(study.moveMissed(st, missed, t), atTime(t, 10, 15));
   assert.equal(st.sessions.length, 2);
 });
+
+for (const [paid, cap] of [[false, 1], [true, 2]]) {
+  test("freeze cap " + cap + ", missed days and idempotent settlement", () => {
+    const t = atTime(Date.now(), 10);
+    const st = { study: {}, entitlement: { pro: paid },
+      sessions: Array.from({ length: 21 }, (_, i) => ({ start: addDays(t, i), status: "done" })) };
+    const run = d => study.settleStreak(st, addDays(t, d));
+    assert.equal(run(5).bank, 0);
+    assert.equal(run(6).bank, 1);
+    assert.equal(run(21).bank, cap);
+    assert.equal(run(22).bank, cap - 1);
+    assert.equal(run(22).days, 21);
+    assert.equal(run(22 + cap).days, 0);
+  });
+}

@@ -502,3 +502,6 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 .distractions summary, details > summary { cursor: pointer; padding: 10px 0; color: var(--green); }
 .distractions .chip { margin: 4px; }
 button:disabled { opacity: .55; cursor: default; }
+
+.study-summary { display: flex; align-items: center; gap: 10px; font-size: 14px; margin: 0 0 12px; }
+.study-summary .link { margin-left: auto; }

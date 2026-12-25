@@ -55,6 +55,7 @@ function requireFeature(key) {
 
 function save() {
   Study.initialize(S.state);
+  Study.settleStreak(S.state, now());
   try {
     localStorage.setItem(KEY, JSON.stringify(S.state));
     if (S.state.mode === "real") localStorage.removeItem(PERSONAL_KEY);
@@ -119,7 +120,7 @@ const subjectIcon = (subj) => SUBJECT_ICON[subj] || (subj || "?").charAt(0);
 function tick() {
   if (!S.state) return;
   const t = now();
-  let changed = false;
+  let changed = !S.state.study.streak || S.state.study.streak.next < atTime(t, 0);
   for (const s of S.state.sessions) {
     if (s.status === "upcoming" && t >= s.start) {
       // The session starts on its own. No button to dodge: it opens and the slip clock runs.
@@ -368,6 +369,14 @@ function squadInvite(t) {
   </aside>`;
 }
 
+function studySummary(t) {
+  const streak = Study.settleStreak(S.state, t);
+  return `<div class="study-summary">
+    <span>${streak.days} day streak</span>
+    <button class="link" data-sheet="freezes">${streak.bank}/${access().limit("streakFreezesMax")} freezes</button>
+  </div>`;
+}
+
 function todayView() {
   const t = now();
   const list = sessionsOn(today());
@@ -380,6 +389,7 @@ function todayView() {
   return `
     <p class="eyebrow">${d.toLocaleDateString("en-US", isDemo() ? { weekday: "long" } : { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
     <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>
+    ${studySummary(t)}
     ${squadInvite(t)}
     ${!access().has("auto") && list.some(s => s.status === "skipped" && !s.movedTo) ? '<button class="link" data-act="auto-info">Move missed blocks with Auto-Replan · Pro</button>' : ""}
     ${!list.length ? `<section class="hero done"><h2>No sessions today</h2><p>Add an assignment to schedule study time around your deadlines.</p><button class="btn primary wide" data-tab="plan">Plan your week</button><button class="btn wide" data-tab="focus">Start a focus block</button></section>` : ""}
@@ -534,7 +544,7 @@ function focusView() {
 
     <div class="tiles">
       <div><b>${fmtMinutes(f.todayMin)}</b><span>today</span></div>
-      <div><b>${f.streak}<small> day${f.streak === 1 ? "" : "s"}</small></b><span>streak</span></div>
+      <div><b>${f.streak}<small> day${f.streak === 1 ? "" : "s"}</small></b><span>focus streak</span></div>
       <div><b>${fmtMinutes(f.weekMin)}</b><span>this week</span></div>
     </div>
     ${flexStrip()}
@@ -1110,6 +1120,10 @@ function renderSheet() {
       <button class="btn wide">End block</button>
       <button type="button" class="btn primary wide" data-act="close-sheet">Stay</button></form>`);
   }
+  if (sh.kind === "freezes") return sheetWrap("Streak freezes", `
+    <p>Finish a planned block each day. Every seven study days in a streak earns a freeze. A missed day automatically uses one to protect your streak.</p>
+    ${access().has("freezes") ? "<p>You can bank two freezes.</p>" : '<button class="btn wide" data-act="more-freezes">Second freeze · Pro</button>'}
+    <button class="btn primary wide" data-act="close-sheet">Done</button>`);
   if (sh.kind === "outcome") {
     const c = S.state.sessions.find(s => s.id === sh.id)?.pending;
     return c ? sheetWrap("Did you finish?", `<p>${esc(c.taskTag)} · ${c.actualMin} min</p>
@@ -1392,6 +1406,8 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "more-freezes":
+      return requireFeature("freezes");
     case "auto-info":
       return requireFeature("auto");
     case "hard":
