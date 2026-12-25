@@ -711,7 +711,7 @@ function squadInvite(t) {
   const { subject, startAt, min } = post.data;
   return `<aside class="invite" data-expires="${startAt}">
     <span class="avatar">${esc(post.who[0])}</span>
-    <div><strong>${esc(post.who)} invited you</strong><small>${esc(subject)} · ${clock(startAt)} · ${min} min</small></div>
+    <div><strong>${esc(post.who)} invited you</strong><small>${esc(subject)} · ${clock(startAt)} · <span class="invite-duration">${min} min</span></small></div>
     <button class="btn primary small" data-act="pair-join" data-id="${esc(post.id)}">Join</button>
     <button class="icon-btn" aria-label="Dismiss invite" data-act="invite-dismiss" data-id="${esc(post.id)}">×</button>
   </aside>`;
@@ -2243,7 +2243,7 @@ document.addEventListener("click", (e) => {
     case "demo":
       if (st && !isDemo() && (st.focus.active || st.sessions.some((x) => x.status === "live"))) return toast("Finish your session first, then open the demo.");
       stopFocusHard();
-      return startOver(freshDemo(), "It’s Tuesday, 5:55 PM. Calc starts itself at 6:00.");
+      return startOver(freshDemo(), "Calc starts at 6:00 PM.");
     case "demo-leave": {
       stopFocusHard();
       const plan = planAfterDemo();
