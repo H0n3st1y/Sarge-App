@@ -58,6 +58,7 @@ function requireFeature(key) {
 function save() {
   Study.initialize(S.state);
   Study.settleStreak(S.state, now());
+  S.state.study.day = dayKey(now());
   try {
     localStorage.setItem(KEY, JSON.stringify(S.state));
     if (S.state.mode === "real") localStorage.removeItem(PERSONAL_KEY);
@@ -132,7 +133,14 @@ async function notifyRitual(key) {
 function tick() {
   if (!S.state) return;
   const t = now();
-  let changed = !S.state.study.streak || S.state.study.streak.next < atTime(t, 0);
+  const prefs = S.state.study;
+  let changed = prefs.day !== dayKey(t);
+  prefs.day = dayKey(t);
+  if (prefs.offAt && t >= prefs.offAt) {
+    prefs.offAt = null;
+    prefs.hard = false;
+    changed = true;
+  }
   for (const s of S.state.sessions) {
     if (s.status === "upcoming" && t >= s.start) {
       // The session starts on its own. No button to dodge: it opens and the slip clock runs.
@@ -404,11 +412,11 @@ function selected(key) {
 
 function studySummary(t) {
   const { mood } = Study.daily(S.state, t);
-  const streak = Study.settleStreak(S.state, t);
+  const streak = S.state.study.streak || { days: 0, bank: 0 };
   return `<div class="study-summary">
     <button class="bear-button" data-sheet="wardrobe" aria-label="${mood} bear, choose outfit"><canvas data-bear="${mood}" width="120" height="120"></canvas></button>
-    <div><b>${Study.encouragement[mood]}</b><small>${streak.days} day streak</small></div>
-    <button class="link" data-sheet="freezes">${streak.bank}/${access().limit("streakFreezesMax")} freezes</button>
+    <div><b>${Study.encouragement[mood]}</b><small>${streak.days}-day streak</small></div>
+    <button class="link" data-sheet="freezes">${streak.bank}/${access().limit("streakFreezesMax")} ${access().limit("streakFreezesMax") === 1 ? "freeze" : "freezes"}</button>
   </div>`;
 }
 
@@ -827,7 +835,9 @@ function focusPause(on) {
   const a = S.state.focus.active;
   if (!a || a.phase !== "focus") return;
   if (on && a.runningSince) {
-    a.accMs += now() - a.runningSince;
+    const segment = now() - a.runningSince;
+    a.longestMs = Math.max(a.longestMs || 0, segment);
+    a.accMs += segment;
     a.runningSince = null;
     TL.owner === "focus" && TL.pause();
   } else if (!on && !a.runningSince) {
@@ -842,14 +852,19 @@ function completeFocus(completed) {
   const a = S.state.focus.active;
   if (!a || a.phase !== "focus") return;
   const t = now();
-  if (a.runningSince) a.accMs += t - a.runningSince;
+  if (a.runningSince) {
+    const segment = t - a.runningSince;
+    a.longestMs = Math.max(a.longestMs || 0, segment);
+    a.accMs += segment;
+  }
+  if (a.plannedMin) a.accMs = Math.min(a.accMs, a.plannedMin * MIN);
   a.runningSince = null;
   a.phase = "done";
   a.completed = completed;
   a.endedAt = t;
   a.focusMin = Math.max(0, Math.round(a.accMs / MIN));
   if (a.focusMin >= 1) {
-    S.state.focus.log.push({ id: a.id, start: a.startedAt, end: t, focusMin: a.focusMin, subject: a.subject, sessionId: null, plannedMin: a.plannedMin, completed, away: a.away.count, awaySec: a.away.sec, timelapseId: null, partner: a.partner || null });
+    S.state.focus.log.push({ id: a.id, start: a.startedAt, end: t, focusMin: a.focusMin, longestMin: Math.min(a.focusMin, Math.round((a.longestMs || 0) / MIN)), subject: a.subject, sessionId: null, plannedMin: a.plannedMin, completed, away: a.away.count, awaySec: a.away.sec, timelapseId: null, partner: a.partner || null });
   }
   if (completed) chime();
   if (TL.owner === "focus") {
@@ -972,7 +987,7 @@ function planView() {
       ${tomorrowSigned ? `<p class="signed-line">Tomorrow is signed. Those sessions can't be moved or deleted.</p>` : `<button class="btn primary wide" data-sheet="commit">Sign tomorrow's plan</button>`}
     </section>
     <div class="section-head"><h2>Coming up</h2></div>
-    ${Object.keys(byDay).length ? Object.entries(byDay).map(([k, list]) => `
+    ${Object.keys(byDay).length ? Object.values(byDay).map(list => `
       <h3 class="day">${new Date(list[0].start).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${committedDay(list[0].start) ? ` <span class="pill soft">Signed</span>` : ""}</h3>
       <ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div></li>`).join("")}</ul>`).join("") : `<p class="muted">Nothing scheduled yet.</p>`}`;
 }
@@ -1054,7 +1069,7 @@ function flexStrip() {
 function postCard(post, preview = false) {
   const you = post.who === S.state.profile.name;
   const d = post.data;
-  let body = "";
+  let body;
   if (post.type === "flex") {
     const share = d.weekMin ? Math.round((d.pairedMin / d.weekMin) * 100) : 0;
     body = `<div class="post-flex"><div class="flex-num">${fmtMinutes(d.weekMin)}<small>focused</small></div>

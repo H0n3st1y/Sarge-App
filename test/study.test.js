@@ -116,3 +116,16 @@ test("morning edits protect signed days, deadlines and adjacent blocks", () => {
   st.commitment = { day: new Date(t).toDateString() };
   assert.equal(study.editBlock(st, block, atTime(t, 10), t), false);
 });
+
+test("daily receipt counts late starts and site slips and splits interrupted focus", () => {
+  const t = atTime(Date.now(), 10);
+  const st = { sessions: [{ id: "a", status: "done", start: t, actualStart: t + 3 * MIN, slipMin: 3 }],
+    focus: { log: [{ start: t + 3 * MIN, end: t + 43 * MIN, focusMin: 40, sessionId: "a" },
+      { start: t, focusMin: 50, longestMin: 25 }] } };
+  study.initialize(st);
+  study.logSlip(st, st.sessions[0], t + 13 * MIN, "Reddit", "Opened");
+  study.initialize(st);
+  assert.deepEqual(study.daily(st, t), { date: dayKey(t), planned: 1, finished: 1, slips: 2,
+    longest: 30, mood: "disappointed" });
+  assert.equal(study.daily(st, addDays(t, 1)).slips, 0);
+});

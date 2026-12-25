@@ -1,4 +1,4 @@
-import { MIN, addDays, atTime, dayKey, roundUp, schedule, LOCKDOWN_MS } from "./core.js";
+import { MIN, ON_TIME_MIN, addDays, atTime, dayKey, roundUp, schedule, LOCKDOWN_MS } from "./core.js";
 
 export const limits = {
   squadMaxMembers: { free: 3, pro: 12 },
@@ -128,12 +128,12 @@ export function daily(st, t) {
   const blocks = st.sessions.filter(s => sameDay(s.start));
   const events = st.study.slips.filter(x => sameDay(x.timestamp));
   const slips = events.length + blocks.filter(s =>
-    s.status === "skipped" || (s.actualStart && s.slipMin > 2) ||
+    s.status === "skipped" || (s.actualStart && s.slipMin > ON_TIME_MIN) ||
     (s.status === "quit" && !events.some(e => e.sessionId === s.id))).length;
   const longest = st.focus.log.filter(f => sameDay(f.start)).reduce((best, f) => {
     const stops = events.filter(e => e.sessionId === f.sessionId && e.timestamp >= f.start && e.timestamp <= f.end)
       .map(e => e.timestamp).sort((a, b) => a - b);
-    if (!stops.length) return Math.max(best, f.focusMin);
+    if (!stops.length) return Math.max(best, f.longestMin ?? f.focusMin);
     let prev = f.start;
     for (const stop of [...stops, f.end]) {
       best = Math.max(best, Math.round((stop - prev) / MIN));
