@@ -458,8 +458,11 @@ function scenery() {
   const want = { scroll: scrollY(), view: isFramed() ? $("#screen").clientHeight : window.innerHeight, still: noMotion(), dark: isDark() };
   if (layer) {
     Object.assign(want, { full: true }, coverScene(runningSession(), S.state.focus.active));
-    const below = $(".tide, .cam-timer", layer)?.nextElementSibling;
-    if (below) tideLow = Math.max(.1, Math.min(.5, 1 - (below.offsetTop - 6) / want.view));
+    const clock = $(".tide, .cam-timer", layer);
+    const below = clock?.nextElementSibling;
+    // On a phone lying on its side the buttons are next to the time, so there the tide can start lower.
+    const beside = below && below.offsetTop < clock.offsetTop + clock.offsetHeight / 2;
+    if (below) tideLow = beside ? .14 : Math.max(.1, Math.min(.5, 1 - (below.offsetTop - 6) / want.view));
     layer.parentElement.style.setProperty("--low", tideLow.toFixed(3)); // the marks in gauge()
     // With a timer in the middle, only the heading and the timer need a calm patch. Without one, all of the words do.
     const timer = $(".tide", layer);
@@ -833,7 +836,7 @@ function sessionView(s) {
       ${TL.supported() && !TL.active ? `<button class="tool" data-act="session-tl" data-id="${s.id}"><span>${svg(CAM_ICON)}</span>Time-lapse</button>` : ""}
       ${studyMates().length ? `<button class="tool" data-sheet="together"><span>${svg(TABS.at(-1)[2])}${s.group ? `<b aria-label="${s.group.members.length} joined">${s.group.members.length}</b>` : ""}</span>Together</button>` : ""}
       <button class="tool" data-sheet="sites"><span>${svg(ICONS.block)}</span>Sites</button>
-      <button class="tool" data-act="extend" data-id="${s.id}" aria-label="Add 10 minutes"><span>+10</span>Add time</button>
+      <button class="tool" data-act="extend" data-id="${s.id}"><span>+10</span> minutes</button>
     </div>
     ${!s.hard ? `<button class="btn wide" data-act="finish" data-id="${s.id}">Finish session</button>` : ""}
     ${quitButton(s, locked)}

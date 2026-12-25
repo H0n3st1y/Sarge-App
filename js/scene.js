@@ -6,7 +6,7 @@
 //
 // Every painting has a small motion map beside it, art/<name>-map.png. Red and green hold the direction a part
 // drifts in (clouds, mist, waterfalls, northern lights). Blue holds how much it moves like water.
-// Without WebGL 2 the canvas stays hidden and app.css shows the same paintings standing still.
+// Without WebGL 2 the same paintings stand still behind the page: flat(), at the end.
 
 const MET = "The Metropolitan Museum of Art";
 const SAAM = "Smithsonian American Art Museum";
@@ -302,6 +302,7 @@ export class Scene {
     canvas.addEventListener("webglcontextlost", (e) => { // iOS drops contexts of pages left in the background
       e.preventDefault();
       this.gl = null;
+      if (this.want) this.flat();
     });
     canvas.addEventListener("webglcontextrestored", () => this.setUp() && this.wake());
     document.addEventListener("visibilitychange", () => this.wake());
@@ -324,6 +325,7 @@ export class Scene {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return false;
     gl.useProgram(program);
     this.gl = gl;
+    this.unflat();
     this.textures.clear();
     this.at = new Map();
     for (let i = 0; i < gl.getProgramParameter(program, gl.ACTIVE_UNIFORMS); i++) {
@@ -347,7 +349,9 @@ export class Scene {
       gl.viewport(0, 0, canvas.width, canvas.height);
     }
     if (!this.want) return;
-    if (this.want.full) this.settleShore();
+    this.resizedAt = performance.now();
+    this.settleShore();
+    if (gl) this.draw(); // a canvas goes blank when its size changes
     this.wake();
   }
 
@@ -377,6 +381,8 @@ export class Scene {
       this.mix = .001;
       this.held = this.across; // the old painting stays where it was while the new one spreads over it
     }
+    // A window that changes size, or a phone turned on its side, is not a new screen. The shore just follows.
+    if (performance.now() - this.resizedAt < 200) this.settleShore();
     if (this.goal() !== this.shoreTo) {
       // A header that grows by a line just moves. Going to another screen, the tide takes its time.
       const far = Math.abs(this.goal() - this.shore) > 60;
@@ -446,6 +452,7 @@ export class Scene {
     cancelAnimationFrame(this.raf);
     this.raf = 0;
     this.want = null;
+    this.unflat();
   }
 
   wake() {
@@ -633,15 +640,24 @@ export class Scene {
     }
   }
 
-  // No WebGL 2: the same painting as a plain background, with the same shade.
+  // Without WebGL 2, or while the phone has taken the graphics away: the same painting, standing still.
   flat() {
     const { want, canvas } = this;
     const art = PAINTINGS[want.art];
     this.b = want.art;
     this.settle();
+    canvas.style.visibility = "hidden"; // a canvas that lost its graphics shows a broken picture
+    if (!this.plain) canvas.after(this.plain = document.createElement("div"));
+    this.plain.className = want.full ? "flat full" : "flat";
     const water = want.full && this.level ? `linear-gradient(to top, ${art.deep}e6 ${(this.level * 100).toFixed(1)}%, transparent 0),` : "";
-    canvas.style.height = want.full ? "" : `${want.shore}px`;
-    canvas.style.background = `linear-gradient(${art.deep}99, ${art.deep}22 30%, ${art.deep}cc), ${water} url("${artFile(want.art)}") ${art.x * 100}% ${art.y * 100}% / cover`;
+    this.plain.style.height = want.full ? "" : `${want.shore}px`;
+    this.plain.style.background = `linear-gradient(${art.deep}99, ${art.deep}66 30%, ${art.deep}cc), ${water} url("${artFile(want.art)}") ${art.x * 100}% ${art.y * 100}% / cover`;
     this.float();
+  }
+
+  unflat() {
+    this.plain?.remove();
+    this.plain = null;
+    this.canvas.style.visibility = "";
   }
 }
