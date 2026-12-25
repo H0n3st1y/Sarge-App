@@ -15,28 +15,39 @@ const SAAM = "Smithsonian American Art Museum";
 // loads. deep, shallow: water colors. glow: northern lights. rain, motes: weather and drifting specks.
 export const PAINTINGS = {
   lake: { size: [2048, 1372], x: .52, y: .56, sky: "#bab39d", land: "#756c57", deep: "#14352a", shallow: "#9db79a", motes: .5,
-    title: "Lake George", by: "John Frederick Kensett", year: "1869", at: MET, url: "https://www.metmuseum.org/art/collection/search/11311" },
+    short: "Lake", title: "Lake George", by: "John Frederick Kensett", year: "1869", at: MET, url: "https://www.metmuseum.org/art/collection/search/11311" },
   summit: { size: [1487, 2048], x: .6, y: .34, sky: "#a6827f", land: "#3f3337", deep: "#2a2431", shallow: "#c69a98", motes: .4,
-    title: "Sunrise on the Matterhorn", by: "Albert Bierstadt", year: "after 1875", at: MET, url: "https://www.metmuseum.org/art/collection/search/10158" },
+    short: "Sunrise", title: "Sunrise on the Matterhorn", by: "Albert Bierstadt", year: "after 1875", at: MET, url: "https://www.metmuseum.org/art/collection/search/10158" },
   dusk: { size: [2048, 1185], x: .6, y: .5, sky: "#c89978", land: "#422722", deep: "#2b1a20", shallow: "#c08a7c", motes: .5,
-    title: "Whiteface Mountain from Lake Placid", by: "Sanford Robinson Gifford", year: "1866", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=9005" },
+    short: "Dusk", title: "Whiteface Mountain from Lake Placid", by: "Sanford Robinson Gifford", year: "1866", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=9005" },
   aurora: { size: [2048, 1358], x: .36, y: .42, sky: "#57564f", land: "#473f38", deep: "#0c2226", shallow: "#5b9a92", glow: 1, motes: .3,
-    title: "Aurora Borealis", by: "Frederic Edwin Church", year: "1865", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=4806" },
+    short: "Aurora", title: "Aurora Borealis", by: "Frederic Edwin Church", year: "1865", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=4806" },
   sierra: { size: [2400, 1431], x: .44, y: .5, sky: "#847f71", land: "#3f3f39", deep: "#0b2a25", shallow: "#8fb0a2", motes: .6,
-    title: "Among the Sierra Nevada, California", by: "Albert Bierstadt", year: "1868", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=2059" },
+    short: "Sierra", title: "Among the Sierra Nevada, California", by: "Albert Bierstadt", year: "1868", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=2059" },
   storm: { size: [1912, 1204], x: .66, y: .52, sky: "#403d33", land: "#413224", deep: "#12171a", shallow: "#5f6a63", rain: 1,
-    title: "Approaching Thunder Storm", by: "Martin Johnson Heade", year: "1859", at: MET, url: "https://www.metmuseum.org/art/collection/search/11050" },
+    short: "Storm", title: "Approaching Thunder Storm", by: "Martin Johnson Heade", year: "1859", at: MET, url: "https://www.metmuseum.org/art/collection/search/11050" },
   pond: { size: [1627, 2048], x: .5, y: .46, sky: "#848f92", land: "#565f63", deep: "#143341", shallow: "#9cbcc4", motes: .3,
-    title: "Dublin Pond, New Hampshire", by: "Abbott Handerson Thayer", year: "1894", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=23930" },
+    short: "Pond", title: "Dublin Pond, New Hampshire", by: "Abbott Handerson Thayer", year: "1894", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=23930" },
   oxbow: { size: [1860, 1254], x: .62, y: .6, sky: "#a39f9c", land: "#726c3c", deep: "#1a3522", shallow: "#a5bb95", motes: .5,
-    title: "The Oxbow", by: "Thomas Cole", year: "1836", at: MET, url: "https://www.metmuseum.org/art/collection/search/10497" },
+    short: "River bend", title: "The Oxbow", by: "Thomas Cole", year: "1836", at: MET, url: "https://www.metmuseum.org/art/collection/search/10497" },
   merced: { size: [2048, 1462], x: .42, y: .56, sky: "#c9bea8", land: "#84683a", deep: "#232f1f", shallow: "#b9b088", motes: .6,
-    title: "Merced River, Yosemite Valley", by: "Albert Bierstadt", year: "1866", at: MET, url: "https://www.metmuseum.org/art/collection/search/10150" },
+    short: "Yosemite", title: "Merced River, Yosemite Valley", by: "Albert Bierstadt", year: "1866", at: MET, url: "https://www.metmuseum.org/art/collection/search/10150" },
   moon: { size: [1800, 1439], x: .36, y: .5, sky: "#543d23", land: "#35260f", deep: "#241a17", shallow: "#a98566", motes: 1,
-    title: "Two Men Contemplating the Moon", by: "Caspar David Friedrich", year: "ca. 1825–30", at: MET, url: "https://www.metmuseum.org/art/collection/search/438417" },
+    short: "Moon", title: "Two Men Contemplating the Moon", by: "Caspar David Friedrich", year: "ca. 1825–30", at: MET, url: "https://www.metmuseum.org/art/collection/search/438417" },
 };
 export const artFile = (name) => `art/${name}.webp`;
 const mapFile = (name) => `art/${name}-map.png`;
+
+// The top of a painting as it looks behind the clock and battery, for the browser's own bar.
+export const skyColor = (name) => `rgb(${rgb(PAINTINGS[name].sky).map((v) => Math.round(v * 118)).join(" ")})`;
+
+// Fetches the rest while nothing else is going on. From then on every screen has its painting at once, and offline.
+export async function preload() {
+  if (navigator.connection?.saveData) return;
+  // The service worker keeps what it sees, so give it a moment to start.
+  await Promise.race([navigator.serviceWorker?.ready, new Promise((done) => setTimeout(done, 5000))]);
+  for (const name in PAINTINGS) for (const file of [mapFile(name), artFile(name)]) await fetch(file, { priority: "low" }).catch(() => {});
+}
 
 // The painting that matches the sky outside. Winter evenings start earlier, so the hours shift through the year.
 export function skyArt(ms) {
@@ -192,13 +203,18 @@ void main() {
   if (m < 1.) c = painting(uArt0, uMap0, uBox0, uSky0, uLand0, uFx0, q, pool);
   if (m > 0.) c = mix(c, painting(uArt1, uMap1, uBox1, uSky1, uLand1, uFx1, q, pool), m);
 
+  c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.14); // a touch more color, to make up for the shade
   c += c * crest * .34;
   c += c * uFlash * smoothstep(uSize.y * .6, 0., p.y) * 1.6;
   c = mix(c, uDeep, pool * .38);
   c *= uShade.z;
   // Shade behind the words: at the top, from uShade.y down, and around uSpot (a timer in the middle).
-  c *= 1. - (1. - smoothstep(0., uShade.x, p.y)) * .5;
-  c = mix(c, uDeep, smoothstep(uShade.y - 80., uShade.y + 70., p.y) * .66);
+  c *= 1. - (1. - smoothstep(0., uShade.x, p.y)) * .46;
+  // Bright paint gets more of it than paint that is dark already, so a dusky lake still shows its detail.
+  // On a wide screen the words are on the left, and the right side stays clear.
+  float bright = dot(c, vec3(.3, .59, .11));
+  float words = smoothstep(uShade.y - 80., uShade.y + 70., p.y) * (uSize.x > 900. ? 1. - smoothstep(.4, .75, p.x / uSize.x) * .75 : 1.);
+  c = mix(c, uDeep, words * mix(.24, .72, smoothstep(.06, .4, bright)));
   if (uSpot.z > 0.) {
     vec2 v = (p - uSpot.xy) / uSpot.zw;
     c *= 1. - .44 * exp(-dot(v, v));
@@ -244,6 +260,7 @@ void main() {
 
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const ease = (x) => (x < .5 ? 4 * x ** 3 : 1 - (2 - 2 * x) ** 3 / 2);
+const spread = (x) => 1 - (1 - x) ** 1.7; // quick at the finger, slower as it reaches the edges, like a ring on a pond
 const MIX_SECONDS = 1.5;
 const NOWHERE = 1e5; // far below any screen: no water, no shore, no shade
 
@@ -345,6 +362,7 @@ export class Scene {
       this.a = this.b;
       this.b = want.art;
       this.mix = .001;
+      this.held = this.across; // the old painting stays where it was while the new one spreads over it
     }
     if (this.goal() !== this.shoreTo) {
       // A header that grows by a line just moves. Going to another screen, the tide takes its time.
@@ -388,9 +406,9 @@ export class Scene {
     return [(clientX - box.left) * (this.w / box.width), (clientY - box.top) * (this.h / box.height)];
   }
 
-  // A touch. The next painting spreads from here, and on the picture itself it leaves rings.
-  drop([x, y], strength = 1) {
-    this.from = [x, y];
+  // A touch. On the picture it leaves rings, and the next painting spreads from here.
+  drop([x, y], strength = 1, pressed = true) {
+    if (pressed) this.from = [x, y];
     if (!this.gl || !this.want || this.want.still || y > this.shore) return;
     this.drops.unshift({ x, y, age: 0, strength });
     this.drops.length = Math.min(this.drops.length, 8);
@@ -402,6 +420,18 @@ export class Scene {
     this.want.scroll = y;
     this.scrolling = 8;
     this.wake();
+  }
+
+  // Once a second from the app: a still picture catches up with the clock.
+  refresh() {
+    if (this.want && !this.gl) this.flat();
+    else if (this.want?.still) this.wake();
+  }
+
+  rest() {
+    cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.want = null;
   }
 
   wake() {
@@ -520,7 +550,9 @@ export class Scene {
     // The picture fades in over the loading colors the first time.
     const since = texture && map && this.textures.get(artFile(name)).since;
     const shown = !texture || !map ? 0 : want.still ? 1 : Math.min(1, (this.time - since) / .7);
-    const across = want.pan == null ? art.x + Math.sin(this.time * .05) * .035 : .16 + this.read("pan") * .7;
+    const leaving = this.mix > 0 && n === 0;
+    const across = leaving ? this.held : want.pan == null ? art.x + Math.sin(this.time * .05) * .035 : .16 + this.read("pan") * .7;
+    if (!leaving) this.across = across;
     const [x, y, w, h] = cover(art.size, this.w, Math.min(this.line(), this.h), across, art.y);
     // While the page scrolls the painting lags behind it a little, like something far away.
     const lag = want.full || want.still ? 0 : Math.max(0, want.scroll || 0) * .28;
@@ -548,14 +580,14 @@ export class Scene {
     const { gl, want } = this;
     const set = (key, ...v) => gl[`uniform${v.length}f`](this.at.get(key), ...v);
     const now = PAINTINGS[this.a], next = PAINTINGS[this.b];
-    const blend = (key) => rgb(now[key]).map((v, i) => v + (rgb(next[key])[i] - v) * ease(this.mix));
+    const blend = (key) => rgb(now[key]).map((v, i) => v + (rgb(next[key])[i] - v) * spread(this.mix));
     const from = this.from || [this.w / 2, this.h];
     this.layer(0, this.a);
     this.layer(1, this.mix ? this.b : this.a);
     set("uSize", this.w, this.h);
     set("uDpr", this.dpr);
     set("uTime", this.time);
-    set("uMix", this.mix ? ease(this.mix) : 0);
+    set("uMix", spread(this.mix));
     set("uFrom", from[0], Math.min(from[1], this.shore, this.h));
     set("uShore", this.shore);
     set("uLine", this.line());
@@ -578,7 +610,7 @@ export class Scene {
   float() {
     const { full } = this.want;
     const swell = full ? this.swell() : 2.4;
-    const top = full ? this.surface() : this.line() + 30;
+    const top = full ? this.surface() : this.line() * .4 + this.shore * .6;
     for (const { el, w, h, at } of this.boats) {
       const x = at * (this.w - w), mid = x + w / 2;
       const tilt = (wave(mid + w * .3, this.time) - wave(mid - w * .3, this.time)) * swell / (w * .6);

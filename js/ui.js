@@ -2,7 +2,7 @@
 // celebrations, sheet dragging and the presenter phone frame. No app state lives here.
 
 const PREFS_KEY = "sarge.prefs";
-const DEFAULTS = { theme: "system", motion: "system", haptics: true, sounds: true, voice: "plain", frame: false };
+const DEFAULTS = { theme: "system", motion: "system", haptics: true, sounds: true, voice: "plain", scenery: "auto", frame: false };
 const root = document.documentElement;
 const systemReduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -42,7 +42,7 @@ if (!CSS.supports("color", "light-dark(#000, #fff)")) {
   const pairs = [...list].map((name) => [name, ...(/light-dark\((.+), (.+)\)/.exec(list.getPropertyValue(name)) || []).slice(1)]).filter((pair) => pair[2]);
   const palette = (n) => pairs.map((pair) => `${pair[0]}:${pair[n]}`).join(";");
   const style = document.createElement("style");
-  style.textContent = `:root{${palette(1)}} :root[data-theme="dark"],#session,#focus,body.in-session #sheet{${palette(2)}}`;
+  style.textContent = `:root{${palette(1)}} :root[data-theme="dark"],.vista,#session,#focus,body.in-session #sheet{${palette(2)}}`;
   document.head.append(style);
 }
 
@@ -58,7 +58,12 @@ export function applyPrefs() {
   root.classList.toggle("calm", noMotion());
   root.classList.toggle("framed", isFramed());
   fitFrame();
-  const color = isDark() ? "#0c130f" : "#f6f5ea";
+  tint();
+}
+// The browser bar takes the color of whatever is at the top of the page: the sky, or the page itself.
+let sky = null;
+function tint() {
+  const color = (root.classList.contains("on-art") && sky) || (isDark() ? "#0c130f" : "#f6f5ea");
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     m.removeAttribute("media");
     m.content = color;
@@ -100,6 +105,8 @@ export function scrollToTop() {
 /* ---------------- scroll: collapsing large title, header hairline ---------------- */
 
 let scrollRaf = 0;
+let shore = 0;
+let moved = () => {};
 function onScroll() {
   cancelAnimationFrame(scrollRaf);
   scrollRaf = requestAnimationFrame(() => {
@@ -108,9 +115,20 @@ function onScroll() {
     root.style.setProperty("--s", s.toFixed(3));
     root.classList.toggle("scrolled", y > 4);
     root.classList.toggle("collapsed", y > 52);
+    setShore(shore, sky);
+    moved(y);
   });
 }
-export function initScroll() {
+// Where the painting ends and the page begins, and the color of its sky. The top bar is light on one and dark on the other.
+export function setShore(at, color) {
+  shore = at;
+  sky = color;
+  root.classList.toggle("on-art", scrollY() < at - 56);
+  tint();
+}
+// onMove: called with the scroll position, at most once a frame.
+export function initScroll(onMove) {
+  moved = onMove;
   window.addEventListener("scroll", onScroll, { passive: true });
   document.getElementById("screen")?.addEventListener("scroll", onScroll, { passive: true });
   onScroll();

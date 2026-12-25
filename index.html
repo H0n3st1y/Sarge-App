@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <canvas id="backdrop" aria-hidden="true"></canvas>
   <aside class="stage" aria-hidden="true">
     <svg class="stage-mark" viewBox="0 0 100 100"><g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="11"><path d="M14 33 50 12l36 21"/><path d="M14 60 50 39l36 21"/><path d="M14 87 50 66l36 21"/></g></svg>
     <p class="stage-kicker">Live demo</p>
@@ -28,11 +29,13 @@
   <div id="device">
     <div class="device-bar" aria-hidden="true"><span class="device-time"></span><span class="device-island"></span><span class="device-icons"><i></i><i></i><i></i></span></div>
     <div id="screen">
+      <div class="sky" aria-hidden="true"><canvas id="scene"></canvas></div>
       <div id="app"></div>
       <div id="focus" role="region" aria-label="Focus timer" tabindex="-1"></div>
       <div id="session" role="region" aria-label="Study session" tabindex="-1"></div>
       <div id="sheet"></div>
       <div id="toast" role="status" aria-live="polite"></div>
+      <div id="rings" aria-hidden="true"></div>
     </div>
     <span class="device-home" aria-hidden="true"></span>
   </div>

@@ -10,7 +10,8 @@ import {
 } from "./core.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
 import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
-import { prefs, setPref, clearPrefs, noMotion, canFrame, isFramed, scrollToTop, initScroll, reveal, haptic, celebrate, enableSheetDrag } from "./ui.js";
+import { prefs, setPref, clearPrefs, noMotion, isDark, canFrame, isFramed, scrollY, scrollToTop, initScroll, setShore, reveal, haptic, celebrate, enableSheetDrag } from "./ui.js";
+import { Scene, PAINTINGS, skyArt, skyColor, preload } from "./scene.js";
 
 const KEY = "sarge.v1";
 const PERSONAL_KEY = KEY + ".personal";
@@ -182,11 +183,18 @@ function tick() {
 
 // Lexend's digits have different widths, so a running clock would shuffle sideways every second.
 // Each digit gets a box of the same width, and screen readers get the whole time as one label.
+// A digit that changed rises into place like a bubble. The rest stay still.
 function setTimer(el, text) {
-  if (el.getAttribute("aria-label") === text) return;
+  const was = el.getAttribute("aria-label");
+  if (was === text) return;
   el.setAttribute("role", "timer");
   el.setAttribute("aria-label", text);
-  el.replaceChildren(...[...text].map((ch) => (/\d/.test(ch) ? Object.assign(document.createElement("i"), { className: "digit", textContent: ch }) : ch)));
+  el.classList.toggle("long", text.length > 5);
+  el.replaceChildren(...[...text].map((ch, i) => {
+    if (!/\d/.test(ch)) return ch;
+    const fresh = was?.length === text.length && was[i] !== ch;
+    return Object.assign(document.createElement("i"), { className: fresh ? "digit fresh" : "digit", textContent: ch });
+  }));
 }
 
 function updateLive() {
@@ -199,21 +207,12 @@ function updateLive() {
   document.querySelectorAll("[data-clock]").forEach((el) => (el.textContent = clock(t)));
   const open = $('[data-act="open-site"]');
   if (open) open.disabled = t < S.state.sessions.find(s => s.id === open.dataset.id)?.pause?.until;
-  const ring = $("[data-ring]");
-  if (ring) {
-    const s = S.state.sessions.find((x) => x.id === S.sessionOpen);
-    if (s?.actualStart) {
-      const p = Math.min(1, (t - s.actualStart) / (s.plannedMin * MIN));
-      ring.style.setProperty("--p", p.toFixed(4));
-    }
-  }
+  scene.refresh();
   const fa = S.state.focus?.active;
   if (fa?.phase === "focus") {
     const el = focusElapsed(fa);
     document.querySelectorAll("[data-f-elapsed]").forEach((x) => setTimer(x, countdown(el)));
     document.querySelectorAll("[data-f-left]").forEach((x) => setTimer(x, countdown(fa.plannedMin * MIN - el)));
-    const fr = $("[data-f-ring]");
-    if (fr && fa.plannedMin) fr.style.setProperty("--p", Math.min(1, el / (fa.plannedMin * MIN)).toFixed(4));
   }
   document.querySelectorAll("[data-frames]").forEach((x) => (x.textContent = `${TL.frames.length} frames · ${speedLabel(TL.interval)}`));
 }
@@ -243,7 +242,7 @@ function finishSession(s, t, auto) {
   });
   if (S.sessionOpen === s.id) S.sessionOpen = null;
   if (now() - t < MIN) {
-    celebrate();
+    splash();
     haptic(30);
   }
   toast(auto ? `${s.subject} done. Nice.` : `${s.subject} done in ${actual} min.`);
@@ -264,9 +263,14 @@ const LOGO = `<svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><g fill
 const PAGE_TITLES = { today: "Today", focus: "Focus timer", plan: "Plan", report: "Progress", squad: "Squad" };
 // The bear, wearing whatever the wardrobe says. drawBears() paints it after each render.
 const BEAR = (mood = "okay", cls = "") => `<canvas class="mascot ${cls}" data-bear="${mood}" width="120" height="120" aria-hidden="true"></canvas>`;
+// The bear in its boat. scene.js floats every [data-boat] on the water, that far across the screen (0 to 1).
+const BOAT = (mood = "okay") => `<canvas data-bear="${mood}" data-afloat width="180" height="132" aria-hidden="true"></canvas>`;
 const PRO = '<span class="pro-tag">Pro</span>';
-// Big chevron watermark behind hero cards: the three stripes of the Sarge mark.
-const HERO_ART = `<svg class="hero-art" viewBox="0 0 100 100" aria-hidden="true"><path d="M14 33 50 12l36 21"/><path d="M14 60 50 39l36 21"/><path d="M14 87 50 66l36 21"/></svg>`;
+
+// The top of every tab: words on a painting. scenery() has it end in a shoreline where the page begins.
+const vista = (art, head, main, cls = "") => `<header class="vista ${cls}" data-art="${art}">${head}<div class="vista-main">${main}</div></header>`;
+// A small crop of a painting for cards, cut from art/thumbs.webp.
+const thumb = (name) => `--n:${Object.keys(PAINTINGS).indexOf(name)}`;
 
 // Settings › Sergeant voice. Same rules, different delivery.
 const VOICE = {
@@ -366,11 +370,15 @@ function updateSheet(markup) {
 }
 
 // Study blocks and the focus timer cover the page. A new stage starts at the top, a redraw of the same one stays put.
-function drawLayer(id, markup, stage) {
+function drawLayer(id, markup, stage = "") {
   const layer = $(id);
+  const fresh = layer.dataset.stage !== stage;
   layer.innerHTML = markup || "";
-  if (layer.dataset.stage !== (stage || "")) layer.scrollTop = 0;
-  layer.dataset.stage = stage || "";
+  if (!fresh) return;
+  layer.dataset.stage = stage;
+  layer.scrollTop = 0;
+  // The words come up once the painting has reached them.
+  if (markup && !noMotion()) layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 350, easing: "ease-out", fill: "backwards" });
 }
 
 function animateNavigation(previous, fromWelcome) {
@@ -379,12 +387,20 @@ function animateNavigation(previous, fromWelcome) {
   if (!delta && !fromWelcome) return false;
   const screen = $(".screen");
   // Children rise in one after another, then the class comes off so later renders stay still.
-  [...screen.children].forEach((el, i) => el.style.setProperty("--i", Math.min(i, 9)));
+  screen.querySelectorAll(":scope > :not(.vista), .vista > *").forEach((el, i) => el.style.setProperty("--i", Math.min(i, 9)));
   screen.classList.add("enter");
   setTimeout(() => screen.classList.remove("enter"), 1100);
   if (!fromWelcome) {
-    const axis = isWide() ? "Y" : "X";
-    $(".tab-indicator").animate([{ transform: `translate${axis}(${-delta * 100}%)` }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2,.9,.25,1.1)" });
+    // The marker runs to the new tab like a drop of water: it stretches on the way and wobbles when it lands.
+    const [move, along] = isWide() ? ["translateY", (long, thin) => `scale(${thin}, ${long})`] : ["translateX", (long, thin) => `scale(${long}, ${thin})`];
+    const pull = 1 + Math.min(3, Math.abs(delta)) * .3;
+    $(".tab-indicator").animate([
+      { transform: `${move}(${-delta * 100}%) ${along(1, 1)}`, easing: "cubic-bezier(.5,0,.7,.6)" },
+      { transform: `${move}(${-delta * 48}%) ${along(pull, .74)}`, offset: .38, easing: "cubic-bezier(.2,.6,.3,1)" },
+      { transform: `${move}(0%) ${along(.9, 1.07)}`, offset: .72 },
+      { transform: `${move}(0%) ${along(1.03, .98)}`, offset: .87 },
+      { transform: "none" },
+    ], { duration: 560 });
   }
   return true;
 }
@@ -393,7 +409,7 @@ function animateNavigation(previous, fromWelcome) {
 function drawBears() {
   const outfit = S.state && selected("outfit");
   document.querySelectorAll("[data-bear]").forEach((canvas) =>
-    Art.bear(canvas.getContext("2d"), 0, 0, 6, canvas.dataset.bear, canvas.dataset.outfit ?? outfit));
+    ("afloat" in canvas.dataset ? Art.boat : Art.bear)(canvas.getContext("2d"), 0, 0, 6, canvas.dataset.bear, canvas.dataset.outfit ?? outfit));
 }
 function drawReceipt() {
   const card = $("#receipt");
@@ -402,6 +418,85 @@ function drawReceipt() {
   paint();
   // The first receipt can come up before the brand font has loaded for canvas use.
   document.fonts?.load('600 32px "Lexend"').then(paint).catch(() => {});
+}
+
+/* ---------------- scenery: the painting and the water behind everything ---------------- */
+
+const scene = new Scene($("#scene"));
+let backdrop = null; // the same scene on the wall behind the phone, in presenter mode
+
+// How full of water the screen is when that much of the time has passed (0 to 1).
+const TIDE_LOW = .07, TIDE_RISE = .78;
+const tideLevel = (done) => TIDE_LOW + TIDE_RISE * Math.max(0, Math.min(1, done));
+
+// A block, a pause or a break covers the screen: which painting, and how high the water stands in it.
+function coverScene(s, fa) {
+  if (s?.pause) {
+    // Swells while you breathe in, sinks while you breathe out.
+    const left = () => Math.max(0, (s.pause.until - now()) / (S.state.study.pauseSec * 1000));
+    return { art: "pond", pace: 5, level: () => .17 + .25 * Math.sin(Math.PI * Math.min(1, left())) ** 2 };
+  }
+  if (s && !s.actualStart) return { art: "storm", level: .17 };
+  if (s) {
+    const done = () => (now() - s.actualStart) / (s.plannedMin * MIN);
+    return { art: "sierra", pan: () => Math.min(1, done()), level: () => tideLevel(done()) };
+  }
+  if (fa.phase === "break") return { art: "pond", level: () => tideLevel((fa.breakUntil - now()) / (BREAK_PRESET_MIN * MIN)) }; // drains as the break runs out
+  if (fa.phase === "done") return { art: fa.completed ? "summit" : "dusk", level: .1 };
+  // An open timer has no end, so its water rises ever slower.
+  const done = () => fa.plannedMin ? focusElapsed(fa) / (fa.plannedMin * MIN) : 1 - Math.exp(-focusElapsed(fa) / (40 * MIN));
+  return { art: "sierra", pan: () => Math.min(1, done()), level: () => tideLevel(done()) };
+}
+
+// Tells js/scene.js what this screen needs. Runs after every render, and whenever the header changes size.
+function scenery() {
+  const layer = $("#session > .session") || $("#focus > .session");
+  const header = $(".vista");
+  if (!layer && !header) return;
+  const want = { scroll: scrollY(), view: isFramed() ? $("#screen").clientHeight : window.innerHeight, still: noMotion(), dark: isDark() };
+  if (layer) {
+    Object.assign(want, { full: true }, coverScene(runningSession(), S.state.focus.active));
+    const timer = $(".tide", layer);
+    if (timer) want.spot = [timer.offsetLeft + layer.offsetLeft + timer.offsetWidth / 2, timer.offsetTop + timer.offsetHeight / 2, 190, 120];
+  } else {
+    const words = $(".vista-main", header);
+    Object.assign(want, { art: header.dataset.art, shore: header.offsetTop + header.offsetHeight, shade: words.offsetTop + parseFloat(getComputedStyle(words).paddingTop) });
+  }
+  if (PAINTINGS[prefs.scenery]) want.art = prefs.scenery;
+  scene.show(want, [...(layer || $("#app")).querySelectorAll("[data-boat]")]);
+  setShore(layer ? Infinity : want.shore, skyColor(want.art));
+  if (isFramed()) {
+    backdrop ||= new Scene($("#backdrop"));
+    backdrop.show({ art: want.art, full: true, level: want.level, pan: want.pan, pace: want.pace, view: window.innerHeight, still: want.still, dark: true });
+  } else backdrop?.rest();
+}
+// The font arrives, a countdown gets shorter, the window changes size: the shore follows the header.
+const headerWatch = new ResizeObserver(scenery);
+window.addEventListener("resize", scenery);
+
+// Water answers a touch: rings on the painting, and a ring around the finger on anything that can be pressed.
+document.addEventListener("pointerdown", (e) => {
+  scene.drop(scene.point(e.clientX, e.clientY));
+  if (noMotion() || !e.target.closest("button:not(:disabled), a, summary, label, select")) return;
+  const pool = $("#rings");
+  const box = pool.getBoundingClientRect();
+  const ring = document.createElement("i");
+  ring.style.left = `${(e.clientX - box.left) * (pool.offsetWidth / box.width)}px`;
+  ring.style.top = `${(e.clientY - box.top) * (pool.offsetHeight / box.height)}px`;
+  ring.addEventListener("animationend", () => ring.remove());
+  pool.append(ring);
+});
+// On a laptop the mouse leaves a wake.
+let wakeFrom = [0, 0];
+document.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "mouse" || S.sheet || Math.hypot(e.clientX - wakeFrom[0], e.clientY - wakeFrom[1]) < 70) return;
+  wakeFrom = [e.clientX, e.clientY];
+  scene.drop(scene.point(...wakeFrom), .35, false);
+});
+// Finishing something: a handful of big drops land on the water.
+function splash() {
+  celebrate();
+  for (let i = 0; i < 6; i++) setTimeout(() => scene.drop([scene.w * (.12 + .76 * Math.random()), scene.h * (.3 + .5 * Math.random())], 1.3, false), i * 130);
 }
 
 const GEAR = '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>';
@@ -423,6 +518,7 @@ const ICONS = {
   cap: '<path d="M4 19h16M6 16V9M10 16V5M14 16v-6M18 16V8"/>',
   timer: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5"/>',
   frame: '<rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/>',
+  picture: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="15.5" cy="8.5" r="1.3"/>',
   tour: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>',
   qr: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2M20 14v6h-6v-2"/>',
   download: '<path d="M12 3v12M7.5 10.5 12 15l4.5-4.5"/><path d="M4 17v3h16v-3"/>',
@@ -438,6 +534,16 @@ const clockText = (ms) => clock(ms).replace(/\s/, "&nbsp;"); // keeps "7:01 PM" 
 const clockCell = (ms) => clock(ms).replace(/\s([AP]M)$/, "<small>$1</small>");
 const shortDate = (ms) => new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
+// The planned session on screen, if one is running.
+const runningSession = () => S.state?.sessions.find((x) => x.id === S.sessionOpen && x.status === "live");
+
+function showScenery() {
+  headerWatch.disconnect();
+  const header = $(".vista");
+  if (header) headerWatch.observe(header);
+  scenery();
+}
+
 function render() {
   const app = $("#app");
   const mark = focusMark();
@@ -449,6 +555,7 @@ function render() {
     app.inert = Boolean(popup);
     updateSheet(popup);
     drawBears();
+    showScenery();
     settleFocus(mark);
     return;
   }
@@ -463,14 +570,17 @@ function render() {
       ${TABS.map(([k, label, p]) => `<button class="tab ${S.tab === k ? "on" : ""}" data-tab="${k}" ${S.tab === k ? 'aria-current="page"' : ""}>${S.tab === k ? '<span class="tab-indicator" aria-hidden="true"></span>' : ""}${svg(p)}<span>${label}</span></button>`).join("")}
       <button class="rail-foot" data-act="pref-toggle" data-k="frame"><b>Presenter mode <span class="kbd">P</span></b>Show Sarge in a phone for projecting</button>
     </nav>`;
-  const s = S.state.sessions.find((x) => x.id === S.sessionOpen && x.status === "live");
-  drawLayer("#session", s && sessionView(s), s && `${s.id} ${s.pause ? "pause" : s.actualStart ? "ring" : "late"}`);
+  const s = runningSession();
+  drawLayer("#session", s && sessionView(s), s && `${s.id} ${s.pause ? "pause" : s.actualStart ? "water" : "late"}`);
   const fa = S.state.focus.active;
   drawLayer("#focus", fa && focusScreen(fa), fa?.phase);
+  // The page comes back from behind the water at its top, where the painting is.
+  if (document.body.classList.contains("in-session") && !s && !fa) scrollToTop();
   document.body.classList.toggle("in-session", Boolean(s || fa));
   // Only the top layer can be tapped, tabbed to or read out: a popup, then a planned session, then the focus timer.
   app.inert = Boolean(popup || s || fa);
   $("#focus").inert = Boolean(popup || s);
+  $("#focus").hidden = Boolean(s);
   $("#session").inert = Boolean(popup);
   updateSheet(popup);
   drawBears();
@@ -479,6 +589,7 @@ function render() {
     if (qr.isConnected) $("#save-code").href = qr.toDataURL();
   }).catch(() => toast("Couldn’t load the code. Try again online."));
   drawReceipt();
+  showScenery();
   const navigated = animateNavigation(previous, fromWelcome);
   reveal($(".screen"), navigated);
   TL.attach($("[data-cam-slot]"));
@@ -489,20 +600,14 @@ function render() {
 
 function welcome() {
   return `<main class="welcome">
-    <div class="brand">${LOGO} Sarge<button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg(GEAR)}</button></div>
-    <div class="intro">
-      <h1>Make time to study.</h1>
-      <p class="tagline">Add a deadline and Sarge finds time for it. Ready now? Start a focus timer whenever you like.</p>
-    </div>
-    <div class="landscape" aria-hidden="true">
-      <svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMax slice">
-        <circle class="sun" cx="306" cy="62" r="27"/>
-        <g class="ridge far"><path d="M-30 220 118 78l148 142z"/><path d="M150 220 292 96l138 124z"/><path class="cap" d="m88 107 30-29 30 29"/><path class="cap" d="m264 121 28-25 28 25"/></g>
-        <g class="ridge mid"><path d="M-60 220 34 134l98 86z"/><path d="M96 220l110-92 118 92z"/><path d="M280 220l92-78 90 78z"/><path class="cap" d="m178 152 28-24 28 24"/></g>
-        <path class="ridge near" d="M-10 220v-32q90-26 190-12t230-10v54z"/>
-      </svg>
-      ${BEAR("proud")}
-    </div>
+    <header class="vista" data-art="merced">
+      <div class="brand">${LOGO} Sarge<button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg(GEAR)}</button></div>
+      <div class="vista-main intro">
+        <h1>Make time to study.</h1>
+        <p class="tagline">Add a deadline and Sarge finds time for it. Ready now? Start a focus timer whenever you like.</p>
+      </div>
+    </header>
+    <div class="boat" data-boat=".93">${BOAT("proud")}</div>
     <form class="stack" id="name-form">
       <label class="field">First name<input id="name-input" maxlength="30" autocomplete="given-name" placeholder="Your name" required></label>
       <label class="tour-opt"><input type="checkbox" id="show-tour"> Give me a quick tour</label>
@@ -523,6 +628,7 @@ function statusPill(s) {
   return `<span class="pill soft">Planned</span>`;
 }
 
+const DROP = '<path d="M12 2.5s6.5 7 6.5 12a6.5 6.5 0 0 1-13 0c0-5 6.5-12 6.5-12z"/>';
 const crown = svg('<path d="M3 6l5 4 4-7 4 7 5-4-2 11H5zM6 21h12"/>', "i crown");
 
 function rankLink(t) {
@@ -560,13 +666,12 @@ function todayStats() {
 function studySummary() {
   const { mood } = todayStats();
   const streak = S.state.study.streak || { days: 0, bank: 0 };
-  // Seven ticks: how far this streak is from earning the next freeze.
-  const ticks = streak.days ? ((streak.days - 1) % 7) + 1 : 0;
+  // Seven drops of water make a freeze: how far this streak is from earning the next one.
+  const drops = streak.days ? ((streak.days - 1) % 7) + 1 : 0;
   return `<section class="study-summary">
-    <button class="bear-button" data-sheet="wardrobe" aria-label="Choose a bear outfit">${BEAR(mood)}</button>
-    <div><b>${Study.encouragement[mood]}</b><small>${streak.days ? `${streak.days}-day streak` : "Finish a planned session to start a streak."}</small>
-      ${ticks ? `<span class="ticks" aria-hidden="true">${Array.from({ length: 7 }, (_, i) => `<i class="${i < ticks ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
+    <div><b>${Study.encouragement[mood]}</b><small>${streak.days ? `${streak.days}-day streak` : "Finish a planned session to start a streak."}</small></div>
     ${streak.days || streak.bank ? `<button class="freeze-chip" data-sheet="freezes">${svg(ICONS.flake)}${streak.bank} ${streak.bank === 1 ? "freeze" : "freezes"}</button>` : ""}
+    ${drops ? `<span class="drops" role="img" aria-label="${drops} of 7 days toward the next freeze">${Array.from({ length: 7 }, (_, i) => svg(DROP, i < drops ? "on" : "")).join("")}</span>` : ""}
   </section>`;
 }
 
@@ -578,7 +683,7 @@ function earlyButton(s) {
 function openDay(t) {
   const future = S.state.sessions.filter(s => s.status === "upcoming" && s.start > t).sort((a, b) => a.start - b.start)[0];
   const name = esc(S.state.profile.name);
-  return `<section class="hero upcoming open-day">${HERO_ART}
+  return `<section class="hero open-day">
     <div class="hero-kicker">${future ? "Next session" : `Hi, ${name}`}</div>
     <h2>${future ? esc(future.title) : "What’s due?"}</h2>
     <p>${future ? `${new Date(future.start).toLocaleDateString("en-US", {weekday:"short", month:"short", day:"numeric"})} · ${clock(future.start)} · ${future.plannedMin}&nbsp;min` : "Add a task and a due date. We’ll find a time to study."}</p>
@@ -595,12 +700,15 @@ function todayView() {
   const bio = S.state.factors.Bio;
   const hint = Object.entries(S.state.factors).filter(([, f]) => f >= 1.15).sort((a, b) => b[1] - a[1])[0];
   const d = new Date(t);
+  // The sky outside, unless the day has something to say: a storm when you're late, a summit once you're through.
+  const art = live && !live.actualStart ? "storm" : list.length && !next ? "summit" : skyArt(t);
   return `
-    <p class="eyebrow">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
-    <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>
+    ${vista(art, `<p class="eyebrow">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
+      <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>`,
+      !list.length ? openDay(t) : next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">Schedule clear</div><h2>No more sessions today</h2><p>Check Plan to see what’s coming up.</p></section>`)}
+    <button class="boat" data-boat=".95" data-sheet="wardrobe" aria-label="Choose a bear outfit">${BOAT(todayStats().mood)}</button>
     ${squadInvite(t)}
     <div class="agenda ${list.length ? "" : "open"}"><div>
-      ${!list.length ? openDay(t) : next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">Schedule clear</div><h2>No more sessions today</h2><p>Check Plan to see what’s coming up.</p></section>`}
       ${locked ? `<div class="commit-strip">${svg(ICONS.lock)}<span>Plan locked · Signed ${esc(signedLabel())}</span></div>` : ""}
       <div class="day-actions">
         <button class="btn ${list.length ? "" : "primary"}" data-tab="focus">${svg(TABS[1][2])} Start a timer</button>
@@ -617,9 +725,9 @@ function todayView() {
           ${statusPill(s)}
         </li>`).join("")}</ul>` : ""}
       ${!access().has("auto") && list.some(s => s.status === "skipped" && !s.movedTo) ? `<button class="btn wide" data-act="auto-info">Reschedule missed sessions ${PRO}</button>` : ""}
-      <div class="ritual-links">
-        <button data-sheet="morning">${svg(ICONS.sun)}<b>Review plan</b></button>
-        <button data-sheet="shutdown">${svg(ICONS.moon)}<b>Wrap up today</b></button>
+      <div class="art-cards">
+        <button class="art-card" style="${thumb("summit")}" data-sheet="morning">${svg(ICONS.sun)}<b>Review plan</b></button>
+        <button class="art-card" style="${thumb("moon")}" data-sheet="shutdown">${svg(ICONS.moon)}<b>Wrap up today</b></button>
       </div>
       ${hint ? `<div class="tip" data-reveal><b>Honest Estimates</b><span>${esc(hint[0])} takes about ${Math.round((hint[1] - 1) * 100)}% longer than estimated. ${hint[0] === "Bio" && bio ? `Sarge sets aside ${honestMinutes(50, bio)} minutes for a 50-minute chapter.` : "Sarge adds that time to your plan."}</span></div>` : ""}
     </div></div>`;
@@ -631,18 +739,18 @@ function heroCard(s) {
       <div class="hero-kicker">${esc(s.subject)} scheduled for ${clock(s.start)}</div>
       <h2>You're <span data-since="${s.start}"></span></h2>
       <p>${esc(voice().late)}</p>
-      <button class="btn primary big" data-act="checkin" data-id="${s.id}">I'm on it</button>
+      <button class="btn begin" data-act="checkin" data-id="${s.id}">I'm on it</button>
     </section>`;
   }
   if (s.status === "live") {
-    return `<section class="hero live" data-open="${s.id}">${HERO_ART}
+    return `<section class="hero live" data-open="${s.id}">
       <div class="hero-kicker">In session</div>
       <h2>${esc(s.subject)}</h2><p>${esc(s.title)}</p>
       <div class="hero-big"><span data-until="${sessionEnd(s)}"></span><small>left</small></div>
-      <button class="btn big" data-open="${s.id}">Open session</button>
+      <button class="btn begin" data-open="${s.id}">Open session</button>
     </section>`;
   }
-  return `<section class="hero upcoming">${HERO_ART}
+  return `<section class="hero">
     <div class="hero-kicker">Next up · ${clock(s.start)}</div>
     <h2>${esc(s.title)}</h2><p>${esc(s.subject)} · ${s.plannedMin}&nbsp;min</p>
     <div class="hero-big"><span data-until="${s.start}"></span><small>until your session starts</small></div>
@@ -662,11 +770,25 @@ function pauseView(s) {
   return `<div class="session breathe">
     <p class="eyebrow">Pause · ${esc(app)}</p>
     <h1>You planned ${esc(s.subject)}, ${clockText(s.start)} to ${clockText(s.start + s.plannedMin * MIN)}</h1>
-    <div class="breath" style="--duration:${S.state.study.pauseSec}s"><i></i><i></i>${LOGO}</div>
-    <p>One slow breath. <span data-until="${until}"></span></p>
+    <div class="tide breath" style="--duration:${S.state.study.pauseSec}s"><b>Breathe in</b><b>Breathe out</b></div>
+    <p class="session-note">One slow breath. <span data-until="${until}"></span></p>
     <button class="btn primary wide" data-act="resume-work" data-id="${s.id}">Back to work</button>
     ${s.hard ? unlockButton(s) : `<button class="btn wide" data-act="open-site" data-id="${s.id}" disabled>Open anyway</button>`}
+    ${raft(.5)}
   </div>`;
+}
+
+// The bear riding the water, that far across the screen.
+const raft = (at, mood = todayStats().mood) => `<div class="boat" data-boat="${at}">${BOAT(mood)}</div>`;
+
+// The big number in the middle of the water.
+const tide = (time, label) => `<div class="tide">${time}<small>${label}</small></div>`;
+
+// Minute marks up the right edge, like the ones painted on a harbor wall. The water passes one after another.
+function gauge(min) {
+  const step = min <= 20 ? 5 : min <= 70 ? 10 : min <= 120 ? 20 : 30;
+  const marks = Array.from({ length: Math.floor(min / step) + 1 }, (_, i) => i * step).filter((m) => m === 0 || min - m >= step * .6);
+  return `<div class="gauge" aria-hidden="true">${[...marks, min].map((m) => `<i style="bottom:${(tideLevel(m / min) * 100).toFixed(1)}%">${m || ""}</i>`).join("")}</div>`;
 }
 
 function sessionView(s) {
@@ -684,12 +806,13 @@ function sessionView(s) {
       </div>
       <button class="btn primary big" data-act="checkin" data-id="${s.id}">I'm on it</button>
       ${quitButton(s, locked)}
+      ${raft(.08, "worried")}
     </div>`;
   }
-  return `<div class="session">
+  return `<div class="session studying">
     <p class="eyebrow">${esc(s.subject)} · ${isOnTime(s.slipMin) ? "started on time" : `started ${s.slipMin} min late`}</p>
     <h1>${esc(s.title)}</h1>
-    ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin}&nbsp;min</small></div>` : `<div class="ring" data-ring style="--p:0"><div class="ring-inner"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin}&nbsp;min</small></div></div>
+    ${TL.owner === s.id ? `${camCard()}<div class="cam-timer"><span data-until="${sessionEnd(s)}"></span><small>left of ${s.plannedMin}&nbsp;min</small></div>` : `${tide(`<span data-until="${sessionEnd(s)}"></span>`, `left of ${s.plannedMin}&nbsp;min`)}
     ${TL.supported() && !TL.active ? `<button class="btn tl-start" data-act="session-tl" data-id="${s.id}">${svg(CAM_ICON)} Record a time-lapse</button>` : ""}`}
     ${s.slipMin > ON_TIME_MIN && !s.tag ? `<div class="tags"><p>What pulled you away?</p><div class="chips">${TAGS.map((g) => `<button class="chip" data-act="tag" data-id="${s.id}" data-tag="${g}">${g}</button>`).join("")}</div></div>` : ""}
     ${groupControls(s)}
@@ -702,6 +825,7 @@ function sessionView(s) {
       ${!s.hard ? `<button class="btn" data-act="finish" data-id="${s.id}">Finish session</button>` : ""}
     </div>
     ${quitButton(s, locked)}
+    ${gauge(s.plannedMin)}${raft(.05)}
   </div>`;
 }
 
@@ -741,7 +865,11 @@ function focusView() {
   const max = Math.max(60, ...f.days.map((d) => d.min));
   const camOk = TL.supported();
   return `
-    <h1>Focus timer</h1>
+    ${vista("merced", "<h1>Focus timer</h1>", f.weekMin ? `<div class="tiles">
+      <div><b>${fmtMinutes(f.todayMin)}</b><span>today</span></div>
+      <div><b><em data-count="${f.streak}">${f.streak}</em><small> day${f.streak === 1 ? "" : "s"}</small></b><span>focus streak</span></div>
+      <div><b>${fmtMinutes(f.weekMin)}</b><span>this week</span></div>
+    </div>` : `<p class="vista-line">Pick a subject and a length. The water rises while you work.</p>`)}
     <div class="${f.weekMin ? "two-col" : "one-col"}"><div>
     <section class="focus-setup">
       <label class="field">Subject<select id="focus-subject">${subjects.map((x) => `<option ${x === p.subject ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
@@ -762,11 +890,6 @@ function focusView() {
       <button class="btn primary big" data-act="focus-start">Start ${p.min ? `${p.min} min` : "open"} focus${p.partner ? ` with ${esc(p.partner)}` : ""}</button>
     </section>
     </div>${f.weekMin ? `<div>
-    <div class="tiles" data-reveal>
-      <div><b>${fmtMinutes(f.todayMin)}</b><span>today</span></div>
-      <div><b><em data-count="${f.streak}">${f.streak}</em><small> day${f.streak === 1 ? "" : "s"}</small></b><span>focus streak</span></div>
-      <div><b>${fmtMinutes(f.weekMin)}</b><span>this week</span></div>
-    </div>
     ${flexStrip()}
     <section class="panel" data-reveal>
       <h2>Focus minutes by day</h2>
@@ -781,7 +904,7 @@ function focusView() {
         <span class="tl-badge">${speedLabel(x.interval)}</span>
         <span class="tl-meta"><b>${esc(x.subject)}</b><span>${fmtMinutes(x.focusMin)} · ${new Date(x.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></span>
       </button></li>`).join("")}</ul>`
-      : `<div class="empty">${BEAR()}<p>Turn on Time-lapse and prop your phone up. Sarge films your desk, speeds it up, and stamps your focus time on it.</p></div>`}` : ""}`;
+      : `<div class="empty art" style="${thumb("oxbow")}">${BEAR()}<p>Turn on Time-lapse and prop your phone up. Sarge films your desk, speeds it up, and stamps your focus time on it.</p></div>`}` : ""}`;
 }
 
 function focusScreen(a) {
@@ -789,24 +912,25 @@ function focusScreen(a) {
     return `<div class="session focus-break">
       <p class="eyebrow">Break</p>
       <h1>Stand up. Drink water.</h1>
-      <div class="ring" style="--p:0"><div class="ring-inner"><span data-until="${a.breakUntil}"></span><small>left of ${BREAK_PRESET_MIN} min</small></div></div>
+      ${tide(`<span data-until="${a.breakUntil}"></span>`, `left of ${BREAK_PRESET_MIN} min`)}
       <p class="session-note">Sarge will chime when it's time to go again.</p>
       <button class="btn big" data-act="focus-close">End break</button>
+      ${raft(.5, "okay")}
     </div>`;
   }
   if (a.phase === "done") return focusDone(a);
   const paused = !a.runningSince;
-  const big = a.plannedMin ? `<span data-f-left></span><small>left of ${a.plannedMin} min</small>` : `<span data-f-elapsed></span><small>focused so far</small>`;
+  const [time, label] = a.plannedMin ? ["<span data-f-left></span>", `left of ${a.plannedMin} min`] : ["<span data-f-elapsed></span>", "focused so far"];
   return `<div class="session focusing ${paused ? "paused" : ""}">
     <p class="eyebrow">Focus · ${esc(a.subject)}${a.partner ? ` · with ${esc(a.partner)}` : ""}</p>
-    ${a.recording && TL.owner === "focus" ? `${camCard()}<div class="cam-timer">${big}</div>`
-      : `<div class="ring" ${a.plannedMin ? "data-f-ring" : ""} style="--p:${a.plannedMin ? 0 : 1}"><div class="ring-inner">${big}</div></div>`}
+    ${a.recording && TL.owner === "focus" ? `${camCard()}<div class="cam-timer">${time}<small>${label}</small></div>` : tide(time, label)}
     ${paused ? `<p class="pill warn">Paused</p>` : ""}
     ${a.away.count ? `<p class="away-note">Left Sarge ${a.away.count} time${a.away.count === 1 ? "" : "s"} · ${countdown(a.away.sec * 1000)} away</p>` : `<p class="session-note">Leaving Sarge gets logged.</p>`}
     <div class="session-actions">
       <button class="btn" data-act="${paused ? "focus-resume" : "focus-pause"}">${paused ? "Resume" : "Pause"}</button>
       <button class="btn primary" data-act="focus-finish">${a.plannedMin ? "Done early" : "Done"}</button>
     </div>
+    ${a.plannedMin ? gauge(a.plannedMin) : ""}${raft(.05)}
   </div>`;
 }
 
@@ -1041,7 +1165,7 @@ function completeFocus(completed) {
   }
   if (completed) {
     chime();
-    celebrate();
+    splash();
   }
   if (TL.owner === "focus") {
     a.saving = true;
@@ -1145,21 +1269,22 @@ function planView() {
   const tomorrowSigned = committedDay(tomorrow);
   const unplaced = (S.state.unplaced || []).filter(x => S.state.tasks.some(k => k.id === x.taskId && !k.done));
   const tasks = [...S.state.tasks].sort((a, b) => a.done - b.done || a.due - b.due);
+  if (!tasks.length && !upcoming.length) {
+    return `${vista("oxbow", "<h1>Plan</h1>", `<section class="hero">
+      <h2>Plan your first task</h2>
+      <p>Tell us what’s due and how long it might take. Your study sessions will appear here.</p>
+      <button class="btn begin" data-sheet="task">+ Add a task</button>
+    </section>`, "tall")}
+    <button class="link center" data-sheet="preferences">Set study hours</button>`;
+  }
   return `
-    <h1>Plan</h1>
+    ${vista("oxbow", "<h1>Plan</h1>", weekStrip(t))}
     ${unplaced.length ? `<section class="schedule-warning">
       <b>Some study time didn’t fit</b>
       ${unplaced.map(x => `<p>${esc(x.title)} · ${x.minutesShort} min left to schedule</p>`).join("")}
       <p>Change your study hours, then tap Rebuild schedule.</p>
       <button class="link" data-sheet="preferences">Edit study hours</button>
     </section>` : ""}
-    ${!tasks.length && !upcoming.length ? `<section class="empty">${BEAR()}
-      <h2>Plan your first task</h2>
-      <p>Tell us what’s due and how long it might take. Your study sessions will appear here.</p>
-      <button class="btn primary" data-sheet="task">+ Add a task</button>
-      <button class="link" data-sheet="preferences">Set study hours</button>
-    </section>` : `
-    ${weekStrip(t)}
     <div class="plan-cols">
     <div class="plan-tasks">
       <div class="section-head"><h2>Tasks</h2><button class="link" data-sheet="task">+ Add task</button></div>
@@ -1171,7 +1296,7 @@ function planView() {
           <div class="row-main"><strong>${esc(k.title)}</strong><span>Due ${new Date(k.due).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })} · ${esc(k.subject)}</span></div>
           <div class="est">${honest !== k.estimateMin ? `<s>${k.estimateMin}</s>` : ""}<b>${honest}</b><small>min</small></div>
         </li>`;
-      }).join("")}</ul>` : `<div class="empty">${BEAR()}<p>Add what's due. Sarge finds the time and builds your plan.</p><button class="btn primary" data-sheet="task">Add your first task</button></div>`}
+      }).join("")}</ul>` : `<div class="empty art" style="${thumb("lake")}">${BEAR()}<p>Add what's due. Sarge finds the time and builds your plan.</p><button class="btn primary" data-sheet="task">Add your first task</button></div>`}
     </div>
     <div class="plan-next">
       <div class="section-head"><h2>Coming up</h2>${earlyButton(upcoming[0])}</div>
@@ -1186,7 +1311,7 @@ function planView() {
         ${tomorrowSigned ? `<p class="signed-line">Tomorrow is signed. Those sessions can't be moved or deleted.</p>` : `<button class="btn primary wide" data-sheet="commit">Sign tomorrow's plan</button>`}
       </section>` : ""}
     </div>
-    </div>`}`;
+    </div>`;
 }
 
 // Seven days at a glance. Dots are planned sessions; tap a day to jump to it.
@@ -1210,28 +1335,27 @@ function reportView() {
   const pending = S.state.sessions.filter(s => s.pending);
   const slips = S.state.study.slips;
   const level = r.avgStartGap <= 5 ? "good" : r.avgStartGap <= 10 ? "warn" : "bad";
+  const focused = flexScore(S.state.focus.log, now()).totalMin;
   return `
-    <p class="eyebrow">Last 7 days</p>
-    <h1>Progress</h1>
-    ${pending.length ? `<div class="set-list check-ins">${pending.map(s => `<button class="set-row" data-act="review" data-id="${s.id}">${ico("check")}<span class="set-text"><b>Check in · ${esc(s.subject)}</b><span>Did you finish?</span></span><span class="chev">›</span></button>`).join("")}</div>` : ""}
-    <div class="two-col"><div>
-    ${r.sessions ? `<section class="score ${level === "good" ? "" : level}" data-reveal>${HERO_ART}
+    ${vista(r.sessions ? { good: "summit", warn: "sierra", bad: "storm" }[level] : "summit", '<p class="eyebrow">Last 7 days</p><h1>Progress</h1>', r.sessions ? `<section class="score">
       <div class="score-num"><span data-count="${r.avgStartGap}">${r.avgStartGap}</span><small>min</small></div>
       <p>average delay before starting</p>
       <span class="pill">${{ good: "Sharp", warn: "Getting there", bad: "Slipping" }[level]}</span>
-    </section>
-    <div class="stats" data-reveal>
+    </section>` : `<section class="hero">
+      <h2>${focused ? `${fmtMinutes(focused)} focused` : "Your week starts here"}</h2>
+      <p>Tap “I’m on it” when a planned session begins. Check back here to see your start times and progress.</p>
+      <button class="btn begin" data-tab="plan">View plan</button>
+    </section>`)}
+    ${pending.length ? `<div class="set-list check-ins">${pending.map(s => `<button class="set-row" data-act="review" data-id="${s.id}">${ico("check")}<span class="set-text"><b>Check in · ${esc(s.subject)}</b><span>Did you finish?</span></span><span class="chev">›</span></button>`).join("")}</div>` : ""}
+    <div class="two-col"><div>
+    ${r.sessions ? `<div class="stats" data-reveal>
       <div><b data-count="${r.onTimeRate}" data-suffix="%">${r.onTimeRate}%</b><span>on time</span></div>
       <div><b data-count="${r.sessions}">${r.sessions}</b><span>sessions</span></div>
       <div><b data-count="${r.minutesLost}">${r.minutesLost}</b><span>min lost</span></div>
-    </div>` : `<section class="empty">${BEAR()}
-      <h2>${S.state.focus.log.length ? fmtMinutes(flexScore(S.state.focus.log, now()).totalMin) + " focused" : "Your week starts here"}</h2>
-      <p>Tap “I’m on it” when a planned session begins. Check back here to see your start times and progress.</p>
-      <button class="btn primary" data-tab="plan">View plan</button>
-    </section>`}
-    <div class="feature-cards">
-      <button data-sheet="receipt">${ico("receipt")}<b>Today’s Slip Receipt</b></button>
-      <button data-sheet="estimates">${ico("percent")}<b>Honest Estimates</b></button>
+    </div>` : ""}
+    <div class="art-cards">
+      <button class="art-card" style="${thumb("merced")}" data-sheet="receipt">${svg(ICONS.receipt)}<b>Today’s Slip Receipt</b></button>
+      <button class="art-card" style="${thumb("oxbow")}" data-sheet="estimates">${svg(ICONS.percent)}<b>Honest Estimates</b></button>
     </div>
     </div><div>
     ${r.sessions ? `<section class="panel" data-reveal>
@@ -1381,15 +1505,14 @@ function squadView() {
     <label class="field">Friend’s name<input name="friend" maxlength="24" autocomplete="off" required></label>
     <button class="btn primary wide">Add to squad</button>
   </form>`;
-  const about = `<p class="muted lede">Study together using one timer on this device. Choose a friend in Focus or add them to a running study session.</p>`;
-  if (!sq) return `<h1>Squad</h1><div class="one-col"><section class="panel lead">${BEAR()}<h2>Who’s studying with you?</h2>${about}${add}</section></div>`;
+  const about = `<p class="vista-line">Study together using one timer on this device. Choose a friend in Focus or add them to a running study session.</p>`;
+  if (!sq) return `${vista("moon", "<h1>Squad</h1>", `<section class="hero"><h2>Who’s studying with you?</h2>${about}</section>`)}<div class="one-col">${add}</div>`;
   const flexBoard = squadRanks(now());
   const posts = [...sq.posts].sort((a, b) => b.at - a.at);
   const latest = S.state.sessions.filter(s => s.group).sort((a,b) => b.start - a.start)[0];
   const result = latest && Study.squadNetwork.result(latest, S.state.profile.name);
-  return `<h1>Squad</h1>${about}
+  return `${vista("moon", "<h1>Squad</h1>", `${about}${sq.members.length > 1 ? '<button class="btn begin" data-act="pair-setup">Choose a study partner</button>' : ""}`)}
     <div class="two-col"><div>
-    ${sq.members.length > 1 ? '<button class="btn primary wide" data-act="pair-setup">Choose a study partner</button>' : ""}
     <section class="panel">
       <h2>FLEX · Last 7 days</h2>
       <p class="muted board-note">Your total focus time and the time each friend studied with you on this device.</p>
@@ -1487,12 +1610,13 @@ function renderSheet() {
   }
   if (sh.kind === "estimates") return sheetWrap("Honest Estimates", estimatesSheet(sh.all));
   if (sh.kind === "upgrade") return sheetWrap("Sarge Pro", `
-    <div class="pro-card">${HERO_ART}<div class="pro-price">$6.99<small>/month</small></div>${sh.key ? `<p>${Study.offers[sh.key]}</p>` : ""}</div>
+    <div class="pro-card"><div class="pro-price">$6.99<small>/month</small></div>${sh.key ? `<p>${Study.offers[sh.key]}</p>` : ""}</div>
     <ul class="pro-list">${Object.entries(Study.offers).filter(([key]) => key !== sh.key).map(([, text]) => `<li>${svg(ICONS.check)}<span>${text}</span></li>`).join("")}</ul>
     <p class="muted center">Subscriptions aren’t available yet. You can keep using your free plan.</p>
     <button class="btn primary wide" data-act="close-sheet">Got it</button>`);
   if (sh.kind === "tour") return tourSheet(sh.step);
   if (sh.kind === "preferences") return sheetWrap("Study settings", preferences(), "page");
+  if (sh.kind === "paintings") return sheetWrap("About the paintings", paintingsSheet(), "page");
   if (sh.kind === "settings") return sheetWrap("Settings", settingsPage(), "page");
   if (sh.kind === "early") {
     const s = S.state.sessions.find(x => x.id === sh.id);
@@ -1608,6 +1732,21 @@ function segRow(key, value, options, label) {
       ${options.map(([v, text, sub]) => `<button role="radio" aria-checked="${value === v}" class="${value === v ? "on" : ""}" data-act="pref" data-k="${key}" data-v="${v}">${text}${sub ? `<small>${sub}</small>` : ""}</button>`).join("")}
     </div></div>`;
 }
+// Settings › Appearance › Scenery. Auto lets every screen choose, and Today follows the sky.
+function sceneryRow() {
+  const pick = (name, label, pic) => `<button role="radio" aria-checked="${prefs.scenery === name}" class="${prefs.scenery === name ? "on" : ""}" data-act="pref" data-k="scenery" data-v="${name}">${pic}<span>${label}</span></button>`;
+  const slice = (name) => `<i class="pic" style="${thumb(name)}"></i>`;
+  return `<div class="set-seg"><div class="set-text"><b>Scenery</b><span>${prefs.scenery === "auto" ? "Auto changes with the time of day and how your day is going" : `${esc(PAINTINGS[prefs.scenery]?.title)} on every screen`}</span></div>
+    <div class="scenery" role="radiogroup" aria-label="Scenery">
+      ${pick("auto", "Auto", `<span class="sky-day">${["summit", "lake", "dusk", "aurora"].map(slice).join("")}</span>`)}
+      ${Object.entries(PAINTINGS).map(([name, art]) => pick(name, art.short, slice(name))).join("")}
+    </div></div>`;
+}
+// Where the paintings come from. All of them are in the public domain.
+const paintingsSheet = () => `<p class="muted">Ten landscapes painted between 1825 and 1894. The two museums share them for anyone to use, free of copyright. Sarge adds the moving water and clouds.</p>
+  <ul class="works">${Object.entries(PAINTINGS).map(([name, art]) => `<li><a href="${art.url}" target="_blank" rel="noopener noreferrer">
+    <i class="pic" style="${thumb(name)}"></i><span class="set-text"><b>${esc(art.title)}</b><span>${esc(art.by)}, ${esc(art.year)}</span><span>${esc(art.at)}</span></span><span class="chev" aria-hidden="true">›</span></a></li>`).join("")}</ul>`;
+
 function toggleRow(key, on, icon, title, sub) {
   return `<button class="set-row" role="switch" aria-checked="${on}" data-act="pref-toggle" data-k="${key}">${ico(icon)}<span class="set-text"><b>${title}</b><span>${sub}</span></span><span class="switch ${on ? "on" : ""}"><i></i></span></button>`;
 }
@@ -1635,6 +1774,8 @@ function settingsPage() {
         <div class="theme-swatches" role="radiogroup" aria-label="Theme">
           ${[["system", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(([v, label]) => `<button role="radio" aria-checked="${prefs.theme === v}" class="${prefs.theme === v ? "on" : ""}" data-act="pref" data-k="theme" data-v="${v}"><span class="sw ${v}"><i></i><i></i></span>${label}</button>`).join("")}
         </div></div>
+      ${sceneryRow()}
+      <button class="set-row" data-sheet="paintings" data-from="settings">${ico("picture")}<span class="set-text"><b>About the paintings</b><span>Who painted them, and when</span></span><span class="chev">›</span></button>
       ${segRow("motion", prefs.motion, [["system", "Auto", "match device"], ["full", "Full"], ["reduced", "Reduced"]], "Motion")}
       ${canFrame() ? toggleRow("frame", Boolean(prefs.frame), "frame", "Presenter mode", 'Show Sarge inside a phone on this screen. Press <span class="kbd">P</span> to switch.') : ""}
     </div></section>
@@ -2458,8 +2599,10 @@ if (S.state && "indexedDB" in window) {
     ids.filter((k) => !keep.has(k)).forEach((k) => deleteFrames(k).catch(() => {}));
   }).catch(() => {});
 }
-initScroll();
+initScroll((y) => scene.scrolled(y));
 render();
+requestAnimationFrame(() => requestAnimationFrame(() => document.documentElement.classList.add("ready"))); // from here on, changes may be animated
+preload();
 // The status bar on the presenter phone shows the time.
 const showTime = () => ($(".device-time").textContent = clock(now()).replace(/\s?[AP]M$/, ""));
 setInterval(showTime, 1000);

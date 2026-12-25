@@ -35,6 +35,30 @@ export function bear(ctx, x, y, scale, mood, outfit) {
   ctx.restore();
 }
 
+// The bear out on the water, on a 30 by 22 grid. The lowest rows are under the surface, so they are faint.
+export function boat(ctx, x, y, scale, mood, outfit) {
+  bear(ctx, x + 3 * scale, y, scale, mood, outfit);
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  const rect = (color, ...args) => { ctx.fillStyle = color; ctx.fillRect(...args); };
+  const ink = "#38291f", wood = "#a8693c", light = "#d9a066", stripe = "#9b3b3b";
+  rect(ink, 25, 3, 1, 13);
+  [["#a3cc93", 3], ["#a3cc93", 2], ["#7d9b76", 1]].forEach(([color, wide], i) => rect(color, 26, 3 + i, wide + 1, 1));
+  rect(ink, 0, 16, 28, 2);
+  rect(light, 1, 16, 26, 1);
+  rect(wood, 1, 17, 26, 1);
+  rect(ink, 1, 18, 26, 1);
+  rect(stripe, 2, 18, 24, 1);
+  rect(ink, 2, 19, 24, 1);
+  rect(wood, 3, 19, 22, 1);
+  ctx.globalAlpha = .4;
+  rect(ink, 3, 20, 22, 1);
+  rect(wood, 5, 20, 18, 1);
+  rect(ink, 6, 21, 16, 1);
+  ctx.restore();
+}
+
 export const designs = ["Forest", "Sunrise", "Midnight"];
 export function draw(canvas, stats, outfit, design) {
   const ctx = canvas.getContext("2d");
