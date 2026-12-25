@@ -42,7 +42,7 @@ if (!CSS.supports("color", "light-dark(#000, #fff)")) {
   const pairs = [...list].map((name) => [name, ...(/light-dark\((.+), (.+)\)/.exec(list.getPropertyValue(name)) || []).slice(1)]).filter((pair) => pair[2]);
   const palette = (n) => pairs.map((pair) => `${pair[0]}:${pair[n]}`).join(";");
   const style = document.createElement("style");
-  style.textContent = `:root{${palette(1)}} :root[data-theme="dark"],.vista,#session,#focus,#sheet.dark{${palette(2)}}`;
+  style.textContent = `:root{${palette(1)}} :root[data-theme="dark"],.vista,.welcome,#session,#focus,#sheet.dark{${palette(2)}}`;
   document.head.append(style);
 }
 
@@ -95,11 +95,37 @@ window.addEventListener("resize", () => {
 // The element that scrolls: the phone screen in presenter mode, the page otherwise.
 const scroller = () => (isFramed() ? document.getElementById("screen") : null);
 export const scrollY = () => (scroller() ? scroller().scrollTop : window.scrollY);
-export function scrollToTop() {
+export function scrollTo(y) {
   const el = scroller();
-  if (el) el.scrollTop = 0;
+  if (el) el.scrollTop = y;
+  else window.scrollTo(0, y);
+}
+export function scrollToTop() {
+  scrollTo(0);
   window.scrollTo(0, 0);
   onScroll();
+}
+
+/* ---------------- running clocks ---------------- */
+
+// Lexend's digits have different widths, so a running clock would shuffle sideways every second.
+// Each digit gets a box of the same width. One that changed rises into place like a bubble while the old one drifts off.
+export function setDigits(el, text, rise = true) {
+  const was = el.textContent;
+  if (was === text) return;
+  if (!rise && was.length === text.length && was.replace(/\d/g, "0") === text.replace(/\d/g, "0")) {
+    el.querySelectorAll(".digit > i").forEach((digit, i) => (digit.textContent = text.replace(/\D/g, "")[i]));
+    return;
+  }
+  el.replaceChildren(...[...text].map((ch, i) => {
+    if (!/\d/.test(ch)) return ch;
+    const box = document.createElement("i"), digit = document.createElement("i");
+    box.className = "digit";
+    digit.textContent = ch;
+    box.append(digit);
+    if (rise && was.length === text.length && was[i] !== ch) box.dataset.was = was[i];
+    return box;
+  }));
 }
 
 /* ---------------- scroll: collapsing large title, header hairline ---------------- */

@@ -10,6 +10,9 @@ import { initialize } from "./study.js";
 // The demo opens on this week's Tuesday at 5:55 PM, five minutes before Calc.
 export const demoStart = (today) => atTime(addDays(today, 2 - new Date(today).getDay()), 17, 55);
 
+// His Slip Receipt once Calc is done too, for the first screen.
+export const tonight = { date: "Tuesday", planned: 3, finished: 3, slips: 1, longest: 50, mood: "worried" };
+
 let n = 0;
 const id = (p) => `${p}-${++n}`;
 

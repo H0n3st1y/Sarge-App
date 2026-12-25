@@ -51,6 +51,7 @@
   --bottom: env(safe-area-inset-bottom, 0px);
   --vh: 100dvh;
   --still: 100svh; /* the screen with the browser bars out, so nothing jumps while they slide away */
+  --vw: 100vw;
   --radius: 22px;
   --s: 0; /* 0 at the top of a screen, 1 once scrolled 64px (set by ui.js) */
   /* motion */
@@ -149,9 +150,9 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .on-art .icon-btn { color: inherit; }
 .on-art :is(.top, .vista) .icon-btn:hover { background: #f6f6e924; }
 .logo path { transition: stroke 260ms; }
-.on-art :is(.top, .vista) .logo path { stroke: var(--cream); }
-.on-art :is(.top, .vista) .logo path:nth-child(2) { stroke: #dfe8cf; }
-.on-art :is(.top, .vista) .logo path:nth-child(3) { stroke: #b9cdaa; }
+.on-art :is(.top, .vista, .story-top) .logo path { stroke: var(--cream); }
+.on-art :is(.top, .vista, .story-top) .logo path:nth-child(2) { stroke: #dfe8cf; }
+.on-art :is(.top, .vista, .story-top) .logo path:nth-child(3) { stroke: #b9cdaa; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; font-size: 20px; letter-spacing: -0.04em; margin-right: auto; position: relative; min-width: 0; }
 .brand > span { transition: opacity 200ms, transform 260ms var(--settle); }
 .top-title { position: absolute; left: 37px; font-size: 17px; font-weight: 600; letter-spacing: -0.02em; white-space: nowrap; opacity: 0; transform: translateY(8px); transition: opacity 200ms, transform 260ms var(--settle); pointer-events: none; }
@@ -723,6 +724,7 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 .morning-block .edit-block { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 4px; }
 .morning-block .field { flex: 1 1 130px; margin: 0; }
 .morning-block .btn { flex: 1 0 auto; white-space: nowrap; }
+.fine { font-size: 13px; color: var(--muted); }
 .fine.center { margin-top: 8px; }
 .hard-note { display: flex; gap: 10px; padding: 12px 14px; border-radius: 16px; background: var(--amber-bg); color: var(--amber); font-size: 14px; }
 .hard-note svg { width: 18px; height: 18px; margin-top: 2px; }
@@ -816,24 +818,89 @@ label.set-row { cursor: pointer; }
 .confirm-row .btn { min-height: 44px; }
 .kbd { font: 600 11px var(--font); border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 6px; padding: 1px 6px; color: var(--muted); }
 
-/* ---------------- Welcome ---------------- */
-.welcome { max-width: 560px; margin: 0 auto; padding: 0 22px calc(28px + var(--bottom)); }
-.welcome .vista { min-height: min(calc(var(--still) * .62), calc(var(--still) - 322px)); /* leaves room for both buttons */ padding-top: calc(18px + var(--top)); padding-bottom: 96px; margin-bottom: 26px; }
-@media (max-height: 720px) and (max-width: 959px) { /* with Safari's bars showing */
-  .welcome .vista { padding-bottom: 78px; margin-bottom: 20px; }
-  .welcome .vista-main { padding-top: 26px; }
-  .welcome #name-form .field { margin-top: 0; }
+/* ---------------- Welcome: a story told by scrolling (js/landing.js) ---------------- */
+/* The .beat blocks are an empty track that only gives the page its height. Their words are pinned in front of it. */
+.welcome { --edge: 22px; --side: max(var(--edge), 50% - 268px); --step: var(--still); --wide: 0; color-scheme: dark; color: var(--cream); text-shadow: 0 1px 14px #04100a99; }
+html:has(.welcome) { scroll-padding: 0; }
+body:has(.welcome) { background: #17211d; } /* behind the painting, in case it is late */
+.beat { height: calc(var(--step) * (1 + var(--long))); }
+.words {
+  position: fixed; inset: 0; z-index: 1; display: grid; align-content: end; justify-items: start; gap: 12px;
+  padding: calc(var(--top) + 78px) var(--side) calc(var(--bottom) + 96px); pointer-events: none; opacity: 0; -webkit-user-select: none; user-select: none;
 }
-.welcome .brand { font-size: 24px; margin: 0; flex: none; }
-.welcome .brand .icon-btn { margin-left: auto; margin-right: -10px; }
-.welcome .logo { width: 34px; height: 34px; }
-.welcome h1 { font-size: clamp(44px, 13vw, 68px); letter-spacing: -0.055em; margin-bottom: 12px; line-height: 0.96; font-weight: 650; }
-.tagline { color: #f6f6e9e6; line-height: 1.5; font-size: 16.5px; max-width: 33ch; }
-.welcome .stack { margin: 0; gap: 8px; }
-.welcome .field { margin: 0; }
-.welcome .fine { text-align: center; margin-top: 4px; }
-.stack { display: grid; gap: 10px; width: 100%; margin-top: 20px; }
-.fine { font-size: 13px; color: var(--muted); }
+.ready .words { transition: opacity 180ms, transform 180ms ease-out; } /* takes the steps out of a mouse wheel */
+.beat.on .words { will-change: opacity, transform; }
+.beat.on :is(button, label, input) { pointer-events: auto; }
+.words p { max-width: 34ch; font-size: 16.5px; line-height: 1.45; color: #f6f6e9e6; }
+.words .eyebrow { margin: 0; font-size: 12px; color: var(--cream); }
+.words :is(h1, h2) { margin: 0; font-size: clamp(42px, calc(var(--vw) * .126), 64px); line-height: .98; font-weight: 650; letter-spacing: -0.055em; text-wrap: balance; }
+.words .digit { width: .605em; }
+.words .until { display: flex; align-items: baseline; gap: 10px; margin-top: 6px; font-size: 15px; }
+.count { font: 600 52px/1 var(--font); letter-spacing: -0.05em; color: var(--cream); }
+
+[data-beat="storm"] .words { align-content: center; padding-bottom: calc(var(--bottom) + var(--still) * .26); }
+.words .slip-clock { max-width: none; font-size: clamp(52px, calc(var(--vw) * .17), 76px); line-height: 1; color: #ffb4a8; margin: 6px 0; }
+.on-it { min-height: 50px; padding-inline: 26px; margin-top: 6px; }
+
+[data-beat="sierra"] .words { grid-template-rows: auto auto 1fr; align-content: stretch; }
+.words .tide { min-height: 0; justify-items: start; gap: 8px; }
+.words .tide span { font-size: clamp(76px, calc(var(--vw) * .24), 104px); }
+
+.words .breath { position: absolute; left: 0; right: 0; top: 24%; max-width: none; display: grid; justify-items: center; }
+.words .breath b { grid-area: 1 / 1; animation: none; font-size: 34px; }
+
+/* The receipt comes up out of the water, and stands in it like a sail. */
+.welcome .slip { position: absolute; width: min(206px, calc(var(--still) * .27)); overflow: hidden; border-radius: 12px; -webkit-mask-image: linear-gradient(#000 82%, #0005 90%, #0000); mask-image: linear-gradient(#000 82%, #0005 90%, #0000); }
+.slip canvas { image-rendering: auto; border-radius: 12px; transform: translateY(104%); }
+.ready .slip canvas { transition: transform 1100ms var(--settle) 350ms; }
+.on .slip canvas { transform: none; }
+
+/* The last one is a normal page, so a phone can make room for its keyboard. Its buttons land right where the dock was. */
+[data-beat="summit"] { min-height: 100vh; min-height: max(100lvh, var(--vh)); }
+[data-beat="summit"] .words { position: relative; min-height: var(--vh); padding-bottom: calc(var(--bottom) + 20px); -webkit-user-select: auto; user-select: auto; }
+.stack { display: grid; gap: 6px 10px; width: 100%; margin-top: 6px; }
+.stack > :not(.btn) { grid-column: 1 / -1; }
+.welcome .field { margin: 0; color: #f6f6e9f2; }
+.welcome .field input { background: #0b1a16b3; border-color: #f6f6e93d; }
+.welcome .field input::placeholder { color: #f6f6e9b0; }
+.words .fine { max-width: none; font-size: 13px; }
+
+/* Logo, how far the story is, pause and settings. */
+.story-top { position: fixed; top: 0; left: 0; right: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; padding: calc(var(--top) + 10px) calc(var(--edge) - 10px) 0 var(--edge); }
+.story-bar { flex: 1 0 100%; display: flex; gap: 5px; margin-right: 10px; }
+.story-bar i { flex: 1; height: 3px; border-radius: 2px; overflow: hidden; background: #f6f6e947; }
+.story-bar i::before { content: ""; display: block; height: 100%; border-radius: 2px; background: var(--cream); transform: scaleX(var(--f, 0)); transform-origin: left; }
+.welcome .brand { font-size: 22px; }
+.welcome .logo { width: 32px; height: 32px; }
+.welcome .icon-btn { color: inherit; }
+.welcome .icon-btn:hover { background: #f6f6e924; }
+html.calm .story-play { display: none; } /* nothing plays by itself then */
+
+/* Both ways in, in reach the whole time. The last scene has its own. */
+.dock { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: grid; gap: 10px; padding: 0 var(--side) calc(var(--bottom) + 20px); }
+.dock[inert] { visibility: hidden; }
+.dock, .stack { grid-template-columns: 1fr 1.24fr; }
+.dock .btn, .stack .btn { padding-inline: 6px; font-size: clamp(14px, 4vw, 15.5px); min-height: 54px; }
+.welcome .btn { text-shadow: none; }
+.welcome .btn:not(.primary, .on-it) { background: #0b211a99; border-color: #f6f6e92b; }
+.welcome .btn:not(.primary, .on-it):hover { background: #12302599; }
+.on-it, .on-it:hover { background: var(--cream); color: #12301f; border: 0; }
+.welcome .boat { position: fixed; z-index: -1; }
+
+@media (hover: none) and (pointer: coarse) { /* one swipe, one painting */
+  html:has(.welcome):not(.moving, :has(#name-input:focus)), html.framed:has(.welcome):not(.moving) #screen { scroll-snap-type: y mandatory; }
+  .beat { scroll-snap-align: start; scroll-snap-stop: always; }
+}
+
+@media (max-height: 600px) and (max-width: 959px) { /* short phones */
+  html:not(.framed) .words { gap: 8px; padding-top: calc(var(--top) + 64px); }
+  html:not(.framed) .beat:not([data-beat="summit"]) .words { padding-bottom: calc(var(--bottom) + 88px); }
+  html:not(.framed) .words :is(h1, h2) { font-size: 36px; }
+  html:not(.framed) .words p:not([class]) { font-size: 15.5px; }
+  html:not(.framed) .words .slip-clock { font-size: 52px; margin: 2px 0; }
+  html:not(.framed) .words .breath { top: calc(var(--top) + 70px); }
+  html:not(.framed) .words .breath b { font-size: 28px; }
+}
 
 /* ---------------- Tour ---------------- */
 #name-form .field { margin: 18px 0 6px; }
@@ -888,12 +955,14 @@ body #toast.over-sheet.show { transform: translate(-50%, 0) scale(1); }
 /* Staggered entrance after moving to a screen (ui.js adds .enter for one pass). */
 .screen.enter > :not(.vista, .boat), .screen.enter > .vista > * { animation: enter 560ms var(--settle) backwards; animation-delay: calc(var(--i, 0) * 55ms + 60ms); }
 .screen.enter > .boat { animation: fade 700ms ease-out 260ms backwards; }
-.opening .logo path, .opening .intro, .opening .stack { animation: ascend 520ms var(--settle) backwards; }
-.opening .logo path:nth-child(2) { animation-delay: 70ms; }
-.opening .logo path:first-child { animation-delay: 140ms; }
-.opening .intro { animation-delay: 100ms; }
+.opening .logo path, .opening .words > *, .opening .dock { animation: ascend 620ms var(--settle) backwards; animation-delay: calc(120ms + var(--i, 0) * 90ms); }
+.opening .logo path:nth-child(2) { --i: 1; }
+.opening .logo path:first-child { --i: 2; }
+.opening .words > :nth-child(2) { --i: 1; }
+.opening .words > :nth-child(3) { --i: 2; }
+.opening .words > :nth-child(4) { --i: 3; }
+.opening .dock { --i: 5; }
 .opening .boat { animation: fade 900ms ease-out 500ms backwards; }
-.opening .stack { animation-delay: 360ms; }
 .tour { animation: ascend 300ms var(--settle); }
 #sheet.replacing .scrim { animation: none; }
 #sheet.replacing .sheet { animation: fade 160ms ease-out; }
@@ -936,6 +1005,21 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   .session > .tide { width: 270px; }
   .session > .boat { display: none; } /* it would sail right through the time */
   .session > :is(.tide, .cam) ~ :is(.session-actions, .quit) { margin-block: 0; padding-top: 0; }
+  .welcome { --side: calc(var(--left) + 28px); --wide: 1; }
+  html:not(.framed) .words { gap: 6px; padding-top: 58px; }
+  html:not(.framed) .words :is(h1, h2) { max-width: 7.2em; font-size: 34px; }
+  html:not(.framed) .words .slip-clock { position: absolute; left: 50%; top: 84px; }
+  [data-beat="storm"] .words { align-content: end; }
+  .on-it { min-height: 44px; margin-top: 0; }
+  .words .tide span { font-size: 60px; }
+  .words .tide p { display: none; }
+  [data-beat="summit"] .words { grid-template: auto auto 1fr / 1fr 1fr; }
+  [data-beat="summit"] .words > * { grid-column: 2; }
+  [data-beat="summit"] .stack { grid-area: 1 / 1 / span 3; align-self: end; }
+  .words .breath { left: 50%; }
+  .welcome .slip { width: 40vh; }
+  .dock, .stack { grid-template-columns: 160px 180px; }
+  .stack { width: auto; }
 }
 
 /* ---------------- Tablets and laptops: side rail, two columns ---------------- */
@@ -978,15 +1062,26 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   html:not(.framed) .sheet.page { width: min(640px, 92vw); top: 50%; max-height: 90vh; }
   html:not(.framed) .grabber { display: none; }
   html:not(.framed) #toast { bottom: 28px; }
-  html:not(.framed) .welcome { max-width: 1180px; padding: 0 48px; display: grid; grid-template-columns: 1fr 400px; gap: 0 64px; min-height: 100vh; overflow: clip; }
-  html:not(.framed) .welcome .vista { grid-area: 1 / 1 / 2 / 3; min-height: calc(var(--still) - 40px); padding-bottom: 130px; margin-bottom: 0; }
-  html:not(.framed) .welcome .stack { grid-area: 1 / 2; align-self: center; padding: 28px; border-radius: 30px; background: var(--bg); box-shadow: 0 30px 60px -30px #04100ab0; }
-  html:not(.framed) .welcome h1 { font-size: clamp(56px, 7vw, 92px); max-width: 7ch; }
+  html:not(.framed) .welcome { --edge: 64px; --side: 64px; --step: calc(var(--still) * .75); --wide: 1; }
+  html:not(.framed) .words { padding-top: 100px; padding-bottom: 138px; gap: clamp(8px, 1.8vh, 16px); }
+  html:not(.framed) .words p { font-size: 19px; }
+  html:not(.framed) .words .eyebrow { font-size: 13px; }
+  html:not(.framed) .words :is(h1, h2) { max-width: 7.2em; margin-bottom: 4px; font-size: clamp(48px, min(6.4vw, 11vh), 96px); }
+  html:not(.framed) .count { font-size: 76px; }
+  html:not(.framed) .words .slip-clock { font-size: clamp(80px, min(11vw, 17vh), 160px); }
+  html:not(.framed) .words .breath { left: 50%; top: 30%; }
+  html:not(.framed) .words .breath b { font-size: 56px; }
+  html:not(.framed) .welcome .slip { width: min(330px, 40vh); }
+  html:not(.framed) :is(.dock, .stack) { grid-template-columns: 190px 210px; }
+  html:not(.framed) .dock, html:not(.framed) [data-beat="summit"] .words { padding-bottom: 56px; }
+  html:not(.framed) .stack { width: auto; }
+  html:not(.framed) .words .fine { font-size: 13.5px; }
+  html:not(.framed) .story-top { padding-top: 22px; }
 }
 @keyframes pop-in { from { opacity: 0; transform: translate(-50%, -46%) scale(.96); } }
 
 /* ---------------- Presenter mode: the app inside a phone, for projecting at ICDC ---------------- */
-html.framed { --top: 50px; --bottom: 26px; --vh: 852px; --still: 852px; background: #0b1f14; }
+html.framed { --top: 50px; --bottom: 26px; --vh: 852px; --still: 852px; --vw: 393px; background: #0b1f14; }
 html.framed body { background: none; min-height: 100vh; overflow: hidden; }
 html.framed #backdrop { display: block; position: fixed; inset: 0; width: 100%; height: 100%; }
 html.framed #scene { height: 852px; }

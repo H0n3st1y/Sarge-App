@@ -53,6 +53,8 @@ Every tab opens on a real landscape painting that moves: lakes ripple, clouds dr
 | [Oura](https://9to5google.com/2025/10/20/oura-app-redesign/) (2025 redesign) | Today leads with the one thing that matters now, and the scene shows your state: a storm when you're late, a summit when the day is done |
 | [Gentler Streak](https://developer.apple.com/news/?id=3m0ht22s) | A mascot used lightly: the pixel bear in its boat, on empty screens and after a finished block |
 
+**The first screen** tells Jordan's Tuesday evening in six paintings. It counts down the last seconds to 6:00 PM, then a storm floods in and Calc starts by itself. Keep scrolling and the water rises through the 50 minutes, YouTube has to wait for one slow breath, the Slip Receipt comes up under the northern lights, and the sun rises on "Your turn." Swipe, scroll, tap the painting or press the arrow keys (a presenter's clicker works too). Leave it alone and it plays by itself, with a pause button at the top.
+
 **The paintings.** All ten are in the public domain, shared by the two museums as open access. Settings has a page about them.
 
 | In the app | Painting | Where it hangs |
@@ -78,7 +80,7 @@ Every tab opens on a real landscape painting that moves: lakes ripple, clouds dr
 
 ## Getting started
 
-Enter your first name and tap **Get started**. Select **Give me a quick tour** for a walkthrough or open **Settings → Take the quick tour** later. Your plan is saved in the browser. Clearing site data removes it.
+Tap **Get started**, enter your first name and tap it again. Select **Give me a quick tour** for a walkthrough or open **Settings → Take the quick tour** later. Your plan is saved in the browser. Clearing site data removes it.
 
 1. On **Today**, choose **Add a task** and enter the due date and time estimate.
 2. **Plan** shows the next scheduled session. Use **Start now** to begin an unlocked session early.
@@ -131,6 +133,7 @@ css/app.css            all styles (light, dark, laptop, presenter mode)
 fonts/                 Lexend, self-hosted so it works offline
 js/core.js             scheduling, slips, honest estimates, ladder, report (pure logic, tested)
 js/demo.js             Jordan's demo Tuesday
+js/landing.js          the first screen, a story told by scrolling
 js/study.js            rituals, streaks, entitlements and shared sessions
 js/receipt.js          bear artwork and shareable receipts
 js/unlock.js           printable QR codes and local scanning

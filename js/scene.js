@@ -361,10 +361,16 @@ export class Scene {
   // title: where the heading ends. shade: where the words start. Both get darker, calmer paint behind them,
   // and so does spot, a timer: [x, y, width, height]. timer: the edges of its digits, for boats to steer clear of.
   // scroll, view: how far the page is scrolled and how much of it shows. still: one picture, no motion.
+  // next: the painting that is likely to come after this one, so it can be ready.
   show(want, boats = []) {
     const was = this.want;
     this.want = want;
-    this.boats = boats.map((el) => ({ el, w: el.offsetWidth, h: el.offsetHeight, at: Number(el.dataset.boat) }));
+    // A boat that was here already sails to its new place.
+    const afloat = new Map(this.boats.map(({ el, at }) => [el, at]));
+    this.boats = boats.map((el) => {
+      const to = Number(el.dataset.boat);
+      return { el, w: el.offsetWidth, h: el.offsetHeight, to, at: afloat.get(el) ?? to };
+    });
     this.canvas.classList.toggle("full", Boolean(want.full));
     if (!this.gl) return this.flat();
     if (!was) {
@@ -375,10 +381,13 @@ export class Scene {
       this.shore += (want.full ? -1 : 1) * (want.scroll || 0);
     }
     if (want.art !== this.b) {
-      this.a = this.b;
+      // Changed again before the last one got far? Then the painting under it is still most of what shows.
+      if (!this.mix || this.mix > .3) {
+        this.a = this.b;
+        this.held = this.across; // the old painting stays where it was while the new one spreads over it
+      }
       this.b = want.art;
       this.mix = .001;
-      this.held = this.across; // the old painting stays where it was while the new one spreads over it
     }
     // A window that changes size, or a phone turned on its side, is not a new screen. The shore just follows.
     if (performance.now() - this.resizedAt < 200) this.settleShore();
@@ -412,6 +421,7 @@ export class Scene {
     this.level = this.read("level");
     this.shade = this.want.shade ?? NOWHERE;
     this.title = this.want.title ?? 0;
+    for (const boat of this.boats) boat.at = boat.to;
   }
 
   read(key, otherwise = 0) {
@@ -470,7 +480,8 @@ export class Scene {
     }
     const again = () => (this.raf = requestAnimationFrame((next) => this.frame(next)));
     const gap = t - this.last;
-    const busy = this.mix > 0 || this.shoreT < 1 || this.drops.length > 0 || this.scrolling > 0 || Math.abs(this.read("level") - this.level) > .004;
+    const busy = this.mix > 0 || this.shoreT < 1 || this.drops.length > 0 || this.scrolling > 0 || Math.abs(this.read("level") - this.level) > .004
+      || this.boats.some(({ at, to }) => Math.abs(to - at) > .002);
     // Slow water looks the same at 30 frames a second and uses half the battery.
     if (this.last && !busy && gap < 30) return again();
     if (this.last) {
@@ -500,12 +511,14 @@ export class Scene {
       // Wait for the next painting to arrive, but not forever.
       const ready = this.texture(artFile(this.b));
       this.waited = ready ? 0 : (this.waited || 0) + dt;
+      const was = this.mix;
       if (ready || this.waited > 1.2) this.mix = Math.min(1, this.mix + dt / MIX_SECONDS);
+      if (PAINTINGS[this.b].rain && was < .4 && this.mix >= .4) this.strike(); // a storm comes in with a flash
       if (this.mix === 1) {
         this.a = this.b;
         this.mix = 0;
       }
-    }
+    } else if (this.want.next) [artFile, mapFile].forEach((file) => this.texture(file(this.want.next)));
     const follow = (from, to, pace) => from + (to - from) * (1 - Math.exp(-dt * pace));
     const level = this.read("level");
     this.chop = follow(this.chop, Math.min(1, Math.abs(level - this.level) * 7), 2.4);
@@ -513,14 +526,17 @@ export class Scene {
     const shade = this.want.shade ?? NOWHERE;
     this.shade = Math.abs(shade - this.shade) > 2000 ? shade : follow(this.shade, shade, 5);
     this.title = follow(this.title, this.want.title ?? 0, 5);
+    for (const boat of this.boats) boat.at = follow(boat.at, boat.to, 1.3);
     for (const d of this.drops) d.age += dt;
     this.drops = this.drops.filter((d) => d.age < 2.6);
     // Far-off lightning in the storm: one soft glow every ten seconds or so, never a strobe.
     this.flash = Math.max(0, this.flash - dt * 1.7);
-    if (PAINTINGS[this.b].rain && this.time - (this.struck || 0) > 5 && Math.random() < dt / 8) {
-      this.flash = .55;
-      this.struck = this.time;
-    }
+    if (PAINTINGS[this.b].rain && this.time - (this.struck || 0) > 5 && Math.random() < dt / 8) this.strike();
+  }
+
+  strike() {
+    this.flash = .55;
+    this.struck = this.time;
   }
 
   // A texture, once its picture has loaded. Asking for one starts the download.
