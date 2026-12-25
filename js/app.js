@@ -1858,7 +1858,7 @@ function settingsPage() {
       <button class="story-card" data-act="story"><span class="story-strip">${SCENES.map(({ art }) => `<i class="pic" style="${thumb(art)}"></i>`).join("")}</span>
         <span class="play-dot">${svg(ICONS.play)}</span>
         <span class="set-text"><b>Play the story</b><span>About a minute. Good for showing a judge</span></span></button>
-      ${demo ? "" : `<div class="set-list"><button class="set-row" data-act="demo">${ico("person")}<span class="set-text"><b>Try Jordan’s demo</b><span>A sample student’s Tuesday${st ? ". Your own plan is kept" : ""}</span></span><span class="chev">›</span></button></div>`}
+      ${demo ? "" : `<div class="set-list"><button class="set-row" data-act="demo">${ico("person")}<span class="set-text"><b>Try Jordan’s demo</b><span>${st ? "A sample Tuesday. Your plan is kept" : "A sample student’s Tuesday"}</span></span><span class="chev">›</span></button></div>`}
     </section>
 
     ${st ? `<section class="set-group"><h3>Study</h3><div class="set-list">
