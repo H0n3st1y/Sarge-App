@@ -8,40 +8,47 @@ import {
   FOCUS_PRESETS, BREAK_PRESET_MIN, fmtMinutes, focusStats, frameInterval, speedLabel, videoSeconds,
   flexScore, studyRanks,
 } from "./core.js";
-import { demoState } from "./demo.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
 import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
 
 const KEY = "sarge.v1";
 const PERSONAL_KEY = KEY + ".personal";
-let personalPlan = null;
+let savedRecordings = [];
+const developer = new URLSearchParams(location.search).get("dev") === "1";
 const TAGS = ["YouTube", "Phone", "Friends", "Games", "Other"];
 const SUBJECT_ICON = { Calc: "∫", Bio: "B", Chem: "C", History: "H", English: "E", Spanish: "S", Physics: "P" };
 
 const S = { state: null, tab: "today", sheet: null, sessionOpen: null, hold: null };
-const newFocus = () => ({ log: [], active: null, prefs: { min: 50, subject: "Calc", camera: true, partner: null } });
+const newFocus = () => ({ log: [], active: null, prefs: { min: 50, subject: "Calc", camera: false, partner: null } });
 const $ = (sel, root = document) => root.querySelector(sel);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 /* ---------------- state ---------------- */
 
-// Demo mode runs on its own clock so the countdown always starts at 5:00 before 6:00 PM.
-const now = () => (S.state?.clock ? S.state.clock.demo + (Date.now() - S.state.clock.real) : Date.now());
+const now = () => Date.now();
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) S.state = JSON.parse(raw);
     if (S.state?.mode === "demo") {
-      const backup = localStorage.getItem(PERSONAL_KEY);
-      if (backup) personalPlan = JSON.parse(backup);
+      // Only restore personal data from installations that previously ran the sample.
+      savedRecordings = S.state.timelapses || [];
+      S.state = JSON.parse(localStorage.getItem(PERSONAL_KEY) || "null");
+      if (S.state) {
+        const all = [...(S.state.timelapses || []), ...savedRecordings];
+        S.state.timelapses = [...new Map(all.map(t => [t.id, t])).values()];
+      }
     }
     if (S.state) {
       // Older saves (before the Focus tab) have no focus log or time-lapse list.
       Study.initialize(S.state);
       S.state.focus ||= newFocus();
       S.state.timelapses ||= [];
-      if (S.state.squad) S.state.squad.posts ||= [];
+      if (S.state.squad) {
+        S.state.squad.posts ||= [];
+        S.state.squad.feed ||= [];
+      }
     }
   } catch {
     S.state = null;
@@ -67,35 +74,9 @@ function save() {
     toast("Couldn't save on this device.");
   }
 }
-function startDemo() {
-  if (S.state?.mode === "real") {
-    if (S.state.sessions.some(s => s.status === "live")) return toast("Finish your session before trying the demo.");
-    try {
-      localStorage.setItem(PERSONAL_KEY, JSON.stringify(S.state));
-      personalPlan = S.state;
-    } catch {
-      return toast("Couldn’t save your plan. Free up space before trying the demo.");
-    }
-  }
-  // Jordan's story happens on a Tuesday, so the demo clock runs on this week's Tuesday at 5:55 PM:
-  // Calc starts on its own in exactly 5 minutes.
-  const day = new Date();
-  day.setDate(day.getDate() + (2 - day.getDay()));
-  const target = atTime(day.getTime(), 17, 55);
-  stopFocusHard();
-  const keepTL = S.state?.timelapses || []; // your own recordings survive a demo restart
-  S.state = demoState(target);
-  S.state.timelapses = keepTL;
-  S.state.clock = { real: Date.now(), demo: target };
-  S.tab = "today";
-  S.sheet = null;
-  S.sessionOpen = null;
-  save();
-  render();
-}
 function startReal(name, showTour) {
   stopFocusHard();
-  const keepTL = S.state?.timelapses || [];
+  const keepTL = S.state?.timelapses || savedRecordings;
   S.state = {
     version: 1, mode: "real", profile: { name: name || "You" },
     window: { startH: 15, startM: 30, endH: 22, endM: 0 },
@@ -103,15 +84,14 @@ function startReal(name, showTour) {
     ladder: { level: 0, lockdownUntil: null }, squad: null, clock: null,
     focus: newFocus(), timelapses: keepTL,
   };
-  S.tab = "plan";
-  S.sheet = showTour ? { kind: "tour", step: 0, origin: "plan" } : null;
-  const saved = save();
+  S.tab = "today";
+  S.sheet = showTour ? { kind: "tour", step: 0, origin: "today" } : null;
+  save();
   window.scrollTo(0, 0);
   render();
-  if (saved && !showTour) toast(`Welcome, ${name}!`);
+
 }
 
-const isDemo = () => S.state?.mode === "demo";
 const today = () => dayKey(now());
 const sessionsOn = (key) => S.state.sessions.filter((s) => dayKey(s.start) === key).sort((a, b) => a.start - b.start);
 const committedDay = (ms) => S.state.commitment && S.state.commitment.day === new Date(ms).toDateString();
@@ -243,7 +223,7 @@ function finishSession(s, t, auto) {
   const before = S.state.factors[s.subject] ?? 1;
   S.state.factors[s.subject] = updateFactor(before, planned, actual);
   // Planned sessions count toward focus time too.
-  const entry = { id: `f-${Math.random().toString(36).slice(2, 9)}`, start: s.actualStart, end: t, focusMin: actual, subject: s.subject, title: s.title, sessionId: s.id, plannedMin: planned, completed: true, timelapseId: null };
+  const entry = { id: `f-${Math.random().toString(36).slice(2, 9)}`, start: s.actualStart, end: t, focusMin: actual, subject: s.subject, title: s.title, participants: s.group?.members, sessionId: s.id, plannedMin: planned, completed: true, timelapseId: null };
   S.state.focus.log.push(entry);
   if (TL.owner === s.id) finishRecording({ subject: s.subject, title: s.title, plannedMin: s.plannedMin, focusMin: actual }).then((id) => {
     if (!id) return;
@@ -261,7 +241,7 @@ const TABS = [
   ["today", "Today", '<path d="M8 2v4M16 2v4"/><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M3 10h18"/>'],
   ["focus", "Focus", '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9.5 2h5M12 2v3"/>'],
   ["plan", "Plan", '<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2"/>'],
-  ["report", "Slip Report", '<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>'],
+  ["report", "Progress", '<path d="M3 3v18h18"/><path d="M7 15v3M12 10v8M17 6v12"/>'],
   ["squad", "Squad", '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14.5c2.4 0 4 1.5 4.5 4"/>'],
 ];
 const svg = (paths, cls = "i") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${paths}</svg>`;
@@ -315,15 +295,16 @@ function render() {
   const previous = $(".tab.on")?.dataset.tab;
   const fromWelcome = Boolean($(".welcome"));
   if (!S.state) {
-    if (!fromWelcome) app.innerHTML = welcome();
-    updateSheet(S.sheet === "name" ? sheetWrap("Create a local account", nameSheet()) : "");
+    if (!fromWelcome) {
+      app.innerHTML = welcome();
+      Art.bear($("#welcome-bear").getContext("2d"), 0, 0, 6, "proud");
+    }
     return;
   }
   const views = { today: todayView, focus: focusView, plan: planView, report: reportView, squad: squadView };
   app.innerHTML = `
     <header class="top">
       <div class="brand">${LOGO}<span>Sarge</span></div>
-      ${isDemo() ? `<button class="demo-pill" data-sheet="settings">Demo · ${esc(S.state.profile.name)}</button>` : ""}
       <button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')}</button>
     </header>
     <main class="screen">${views[S.tab]()}</main>
@@ -354,21 +335,16 @@ function welcome() {
   return `<main class="welcome">
     <div class="brand">${LOGO} Sarge</div>
     <div class="intro">
-      <h1>Study on schedule.</h1>
-      <p class="tagline">Set your deadlines. Sarge plans your study time and starts each session.</p>
+      <h1>Make time to study.</h1>
+      <p class="tagline">Add a deadline and Sarge finds time for it. Ready now? Start a focus timer whenever you like.</p>
     </div>
-    <section class="sample">
-      <div class="hero upcoming">
-        <div class="hero-kicker">Sample session · 6:00 PM</div>
-        <h2>Calculus</h2>
-        <div class="hero-big"><span>05:00</span><small>until auto-start</small></div>
-      </div>
-    </section>
-    <div class="stack">
-      <button class="btn primary big" data-sheet="name">Create account</button>
-      <button class="btn big" data-act="demo">Try Jordan’s demo</button>
-      <p class="fine">Works offline. Your plan stays on this device.</p>
-    </div>
+    <div class="landscape" aria-hidden="true"><div class="hero upcoming"><canvas id="welcome-bear" width="120" height="120"></canvas></div></div>
+    <form class="stack" id="name-form">
+      <label class="field">First name<input id="name-input" maxlength="30" autocomplete="given-name" placeholder="Your name" required></label>
+      <label class="tour-opt"><input type="checkbox" id="show-tour"> Give me a quick tour</label>
+      <button class="btn primary big" type="submit">Get started</button>
+      <p class="fine">Your plan is saved in this browser on this device.</p>
+    </form>
   </main>`;
 }
 
@@ -380,15 +356,15 @@ function statusPill(s) {
   if (s.group?.status === "failed") return `<span class="pill bad">Failed</span>`;
   if (s.status === "quit") return `<span class="pill bad">Quit</span>`;
   if (s.status === "live") return s.actualStart ? `<span class="pill live">In session</span>` : `<span class="pill bad"><span data-since="${s.start}"></span></span>`;
-  return `<span class="pill soft">Starts <b data-until="${s.start}"></b></span>`;
+  return `<span class="pill soft">Planned</span>`;
 }
 
 const crown = svg('<path d="M3 6l5 4 4-7 4 7 5-4-2 11H5zM6 21h12"/>', "i crown");
 
 function rankLink(t) {
   const minutes = flexScore(S.state.focus.log, t).totalMin;
-  const me = S.state.squad && studyRanks(S.state.squad, minutes).find(m => m.you);
-  if (!me) return `<button class="link rank-link" data-tab="focus" aria-label="Focus time in the last seven days">FLEX · ${fmtMinutes(minutes)}</button>`;
+  const me = S.state.squad && squadRanks(t).find(m => m.you);
+  if (!me || !minutes || S.state.squad.members.length < 2) return "";
   return `<button class="link rank-link" data-tab="squad" aria-label="Your FLEX rank is ${me.rank}. View Squad">
     ${me.top ? crown : ""} FLEX #${me.rank} <span aria-hidden="true">›</span></button>`;
 }
@@ -411,13 +387,30 @@ function selected(key) {
 }
 
 function studySummary(t) {
-  const { mood } = Study.daily(S.state, t);
+  const stats = Study.daily(S.state, t);
+  const mood = !stats.finished && !stats.slips ? "okay" : stats.mood;
   const streak = S.state.study.streak || { days: 0, bank: 0 };
   return `<div class="study-summary">
-    <button class="bear-button" data-sheet="wardrobe" aria-label="${mood} bear, choose outfit"><canvas data-bear="${mood}" width="120" height="120"></canvas></button>
-    <div><b>${Study.encouragement[mood]}</b><small>${streak.days}-day streak</small></div>
-    <button class="link" data-sheet="freezes">${streak.bank}/${access().limit("streakFreezesMax")} ${access().limit("streakFreezesMax") === 1 ? "freeze" : "freezes"}</button>
+    <button class="bear-button" data-sheet="wardrobe" aria-label="Choose a bear outfit"><canvas data-bear="${mood}" width="120" height="120"></canvas></button>
+    <div><b>${Study.encouragement[mood]}</b><small>${streak.days ? `${streak.days}-day streak` : "Finish a planned session to start a streak."}</small></div>
+    ${streak.days || streak.bank ? `<button class="link" data-sheet="freezes">${streak.bank} ${streak.bank === 1 ? "freeze" : "freezes"}</button>` : ""}
   </div>`;
+}
+
+function earlyButton(s) {
+  if (!s || committedDay(s.start) || committedDay(now())) return "";
+  return `<button class="btn begin" data-act="early" data-id="${s.id}">Start now</button>`;
+}
+
+function openDay(t) {
+  const future = S.state.sessions.filter(s => s.status === "upcoming" && s.start > t).sort((a, b) => a.start - b.start)[0];
+  const name = esc(S.state.profile.name);
+  return `<section class="hero upcoming open-day">
+    <div class="hero-kicker">${future ? "Next session" : `Hi, ${name}`}</div>
+    <h2>${future ? esc(future.title) : "What’s due?"}</h2>
+    <p>${future ? `${new Date(future.start).toLocaleDateString("en-US", {weekday:"short", month:"short", day:"numeric"})} · ${clock(future.start)} · ${future.plannedMin}&nbsp;min` : "Add a task and a due date. We’ll find a time to study."}</p>
+    ${future ? earlyButton(future) || '<button class="btn" data-tab="plan">View schedule</button>' : '<button class="btn" data-sheet="task">+ Add a task</button>'}
+  </section>`;
 }
 
 function todayView() {
@@ -430,14 +423,12 @@ function todayView() {
   const hint = Object.entries(S.state.factors).filter(([, f]) => f >= 1.15).sort((a, b) => b[1] - a[1])[0];
   const d = new Date(t);
   return `
-    <p class="eyebrow">${d.toLocaleDateString("en-US", isDemo() ? { weekday: "long" } : { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
+    <p class="eyebrow">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
     <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>
-    ${studySummary(t)}
     ${squadInvite(t)}
-    ${!access().has("auto") && list.some(s => s.status === "skipped" && !s.movedTo) ? '<button class="link" data-act="auto-info">Move missed blocks with Auto-Replan · Pro</button>' : ""}
-    ${!list.length ? `<section class="hero done"><h2>No sessions today</h2><p>Add an assignment to schedule study time around your deadlines.</p><button class="btn primary wide" data-tab="plan">Plan your week</button><button class="btn wide" data-tab="focus">Start a focus block</button></section>` : ""}
+    ${!list.length ? openDay(t) : ""}
     ${list.length ? `<div class="agenda"><div>
-    ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">Schedule clear</div><h2>Nothing left today.</h2><p>Your evening is free. Want extra reps?</p><button class="btn wide" data-tab="focus">Start a focus block</button></section>`}
+    ${next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">Schedule clear</div><h2>No more sessions today</h2><p>Check Plan to see what’s coming up.</p></section>`}
     ${locked ? `<div class="commit-strip">${svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>')}<span>Plan locked · Signed ${esc(signedLabel())}</span></div>` : ""}
     </div><div>
     <div class="section-head"><h2>Today's plan</h2><span>${list.filter((s) => s.status === "done").length} of ${list.length} done</span></div>
@@ -448,14 +439,20 @@ function todayView() {
         <div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin}&nbsp;min</span></div>
         ${statusPill(s)}
       </li>`).join("")}</ul></div></div>` : ""}
-    <div class="ritual-links"><button class="link" data-sheet="morning">Morning plan</button><button class="link" data-sheet="shutdown">Shutdown</button></div>
+    <div class="day-actions">
+      <button class="btn ${list.length ? "" : "primary"}" data-tab="focus">${svg(TABS[1][2])} Start a timer</button>
+      ${list.length ? '<button class="btn" data-sheet="task">+ Add a task</button>' : ""}
+    </div>
+    ${studySummary(t)}
+    ${!access().has("auto") && list.some(s => s.status === "skipped" && !s.movedTo) ? '<button class="link" data-act="auto-info">Reschedule missed sessions · Pro</button>' : ""}
+    <div class="ritual-links"><button class="link" data-sheet="morning">Review plan</button><button class="link" data-sheet="shutdown">Wrap up today</button></div>
     ${hint ? `<div class="tip"><b>Honest Estimates</b><span>${esc(hint[0])} takes about ${Math.round((hint[1] - 1) * 100)}% longer than estimated. ${hint[0] === "Bio" && bio ? `Sarge sets aside ${honestMinutes(50, bio)} minutes for a 50-minute chapter.` : "Sarge adds that time to your plan."}</span></div>` : ""}`;
 }
 
 function heroCard(s) {
   if (s.status === "live" && !s.actualStart) {
     return `<section class="hero alert" data-open="${s.id}">
-      <div class="hero-kicker">${esc(s.subject)} started on its own at ${clock(s.start)}</div>
+      <div class="hero-kicker">${esc(s.subject)} scheduled for ${clock(s.start)}</div>
       <h2>You're <span data-since="${s.start}"></span></h2>
       <p>The slip clock is running.</p>
       <button class="btn primary big" data-act="checkin" data-id="${s.id}">I'm on it</button>
@@ -471,8 +468,9 @@ function heroCard(s) {
   }
   return `<section class="hero upcoming">
     <div class="hero-kicker">Next up · ${clock(s.start)}</div>
-    <h2>${esc(s.subject)}</h2><p>${esc(s.title)} · ${s.plannedMin}&nbsp;min</p>
-    <div class="hero-big"><span data-until="${s.start}"></span><small>until auto-start</small></div>
+    <h2>${esc(s.title)}</h2><p>${esc(s.subject)} · ${s.plannedMin}&nbsp;min</p>
+    <div class="hero-big"><span data-until="${s.start}"></span><small>until your session starts</small></div>
+    ${earlyButton(s)}
   </section>`;
 }
 
@@ -501,7 +499,7 @@ function sessionView(s) {
   const locked = isLockedDown(S.state.ladder, t);
   if (!s.actualStart) {
     return `<div class="session late">
-      <p class="eyebrow">${esc(s.subject)} · started on its own at ${clock(s.start)}</p>
+      <p class="eyebrow">${esc(s.subject)} · scheduled for ${clock(s.start)}</p>
       <h1>${esc(s.title)}</h1>
       <div class="slip-clock"><span data-since="${s.start}"></span></div>
       <div class="goal">
@@ -524,8 +522,8 @@ function sessionView(s) {
       ${Object.keys(Study.sites).map(app => `<button class="chip" data-act="pause-site" data-app="${app}" data-id="${s.id}">${app}</button>`).join("")}
     </details>
     <div class="session-actions">
-      <button class="btn" data-act="extend" data-id="${s.id}">Need 10 more min</button>
-      ${!s.hard ? `<button class="btn" data-act="finish" data-id="${s.id}">Done with the work</button>` : ""}
+      <button class="btn" data-act="extend" data-id="${s.id}">+10 min</button>
+      ${!s.hard ? `<button class="btn" data-act="finish" data-id="${s.id}">Finish session</button>` : ""}
     </div>
     ${quitButton(s, locked)}
   </div>`;
@@ -564,14 +562,12 @@ function focusView() {
   const p = st.prefs;
   const f = focusStats(st.log, t);
   const subjects = [...new Set(["Calc", "Bio", "Chem", "History", "English", "Spanish", "Physics", ...S.state.tasks.map((k) => k.subject)])];
-  const interval = frameInterval(p.min);
   const max = Math.max(60, ...f.days.map((d) => d.min));
   const camOk = TL.supported();
   return `
-    <p class="eyebrow">Focus Timer</p>
-    <h1>Focus</h1>
+    <h1>Focus timer</h1>
     <section class="focus-setup">
-      <label class="field">What are you working on?<select id="focus-subject">${subjects.map((x) => `<option ${x === p.subject ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
+      <label class="field">Subject<select id="focus-subject">${subjects.map((x) => `<option ${x === p.subject ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></label>
       <div class="seg" role="group" aria-label="Focus length">
         ${FOCUS_PRESETS.map((m) => `<button class="${p.min === m ? "on" : ""}" data-act="pref-min" data-min="${m}">${m}<small>min</small></button>`).join("")}
         <button class="${!p.min ? "on" : ""}" data-act="pref-min" data-min="0">Open<small>no limit</small></button>
@@ -582,14 +578,14 @@ function focusView() {
       <button class="toggle-row" data-act="pref-cam" ${camOk ? "" : "disabled"} aria-pressed="${camOk && p.camera}">
         <span class="toggle-icon">${svg(CAM_ICON)}</span>
         <span class="toggle-text"><b>Time-lapse</b><span>${camOk
-          ? p.min ? `A frame every ${interval}s. ${p.min} min becomes a ${videoSeconds(Math.round((p.min * 60) / interval))}s video.` : "Starts at 1 frame a second, then thins out. Always 15 to 30s of video."
+          ? "Record a short video of your study session. Saved on this device."
           : "This browser can't use the camera."}</span></span>
         <span class="switch ${camOk && p.camera ? "on" : ""}"><i></i></span>
       </button>
       <button class="btn primary big" data-act="focus-start">Start ${p.min ? `${p.min} min` : "open"} focus${p.partner ? ` with ${esc(p.partner)}` : ""}</button>
     </section>
 
-    <div class="tiles">
+    ${f.weekMin ? `<div class="tiles">
       <div><b>${fmtMinutes(f.todayMin)}</b><span>today</span></div>
       <div><b>${f.streak}<small> day${f.streak === 1 ? "" : "s"}</small></b><span>focus streak</span></div>
       <div><b>${fmtMinutes(f.weekMin)}</b><span>this week</span></div>
@@ -600,16 +596,17 @@ function focusView() {
       <div class="bars">${f.days.map((d) => `<div class="bar"><span class="bar-val">${d.min ? (d.min >= 60 ? `${Math.round(d.min / 6) / 10}h` : d.min) : "·"}</span><i style="height:${d.min ? Math.max(4, (d.min / max) * 100) : 2}%" class="${d.min ? "good" : "none"}"></i><span>${d.label}</span></div>`).join("")}</div>
     </section>
     ${f.bySubject.length ? `<section class="panel"><h2>Where the time went</h2><ul class="subj-split">${f.bySubject.map((x) => `<li><span class="subj">${esc(subjectIcon(x.subject))}</span><span class="who">${esc(x.subject)}</span><span class="split-bar"><i style="width:${Math.round((x.min / f.weekMin) * 100)}%"></i></span><b>${fmtMinutes(x.min)}</b></li>`).join("")}</ul></section>` : ""}
-    ${isDemo() ? `<p class="muted center sample-line">Past focus minutes are Jordan's sample week.</p>` : ""}
 
-    <div class="section-head"><h2>Time-lapses</h2><span>${S.state.timelapses.length || ""}</span></div>
+
+    ` : ""}
+    ${S.state.timelapses.length || p.camera ? `<div class="section-head"><h2>Time-lapses</h2><span>${S.state.timelapses.length || ""}</span></div>
     ${S.state.timelapses.length ? `<ul class="tl-grid">${S.state.timelapses.map((x) => `
       <li><button data-act="tl-open" data-id="${x.id}" aria-label="Play ${esc(x.subject)} time-lapse">
         <img src="${x.thumb}" alt="">
         <span class="tl-badge">${speedLabel(x.interval)}</span>
         <span class="tl-meta"><b>${esc(x.subject)}</b><span>${fmtMinutes(x.focusMin)} · ${new Date(x.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}</span></span>
       </button></li>`).join("")}</ul>`
-      : `<div class="empty"><p>Turn on Time-lapse and prop your phone up. Sarge films your desk, speeds it up, and stamps your focus time on it.</p></div>`}`;
+      : `<div class="empty"><p>Turn on Time-lapse and prop your phone up. Sarge films your desk, speeds it up, and stamps your focus time on it.</p></div>`}` : ""}`;
 }
 
 function focusScreen(a) {
@@ -655,7 +652,7 @@ function focusDone(a) {
       <div><b>${focusStats(S.state.focus.log, now()).streak}</b><span>day streak</span></div>
     </div>
     ${a.saving ? `<div class="tl-saving">Saving your time-lapse…</div>` : tl ? playerCard(tl) + exportArea(tl.id) : TL.supported() ? `<p class="session-note">Turn on Time-lapse next time and Sarge turns this block into a 30 second video.</p>` : ""}
-    ${S.state.squad && mins ? `<button class="btn wide post-btn" data-act="post-open" data-type="${a.partner ? "paired" : "flex"}">${svg(POST_ICON)} ${a.partner ? `Post that you paired with ${esc(a.partner)}` : "Share with Squad"}</button>` : ""}
+    ${S.state.squad && mins ? `<button class="btn wide post-btn" data-act="post-open" data-type="${a.partner ? "paired" : "flex"}">${svg(POST_ICON)} ${a.partner ? `Post that you paired with ${esc(a.partner)}` : "Add to squad board"}</button>` : ""}
     <div class="session-actions">
       <button class="btn" data-act="focus-break">${BREAK_PRESET_MIN} min break</button>
       <button class="btn primary" data-act="focus-close">Done</button>
@@ -967,10 +964,23 @@ function planView() {
   for (const s of upcoming) (byDay[dayKey(s.start)] ||= []).push(s);
   const tomorrow = addDays(t, 1);
   const tomorrowSigned = committedDay(tomorrow);
+  const unplaced = (S.state.unplaced || []).filter(x => S.state.tasks.some(k => k.id === x.taskId && !k.done));
   const tasks = [...S.state.tasks].sort((a, b) => a.done - b.done || a.due - b.due);
   return `
-    <p class="eyebrow">Dynamic Scheduling</p>
     <h1>Plan</h1>
+    ${unplaced.length ? `<div class="schedule-warning">
+      <b>Some study time didn’t fit</b>
+      ${unplaced.map(x => `<p>${esc(x.title)} · ${x.minutesShort} min left to schedule</p>`).join("")}
+      <p>Change your study hours, then tap Rebuild schedule.</p>
+      <button class="link" data-sheet="preferences">Edit study hours</button>
+    </div>` : ""}
+    ${!tasks.length && !upcoming.length ? `<section class="empty">
+      <h2>Plan your first task</h2>
+      <p>Tell us what’s due and how long it might take. Your study sessions will appear here.</p>
+      <button class="btn primary" data-sheet="task">+ Add a task</button>
+      <button class="link" data-sheet="preferences">Set study hours</button>
+    </section>` : ""}
+    ${tasks.length || upcoming.length ? `
     <div class="section-head"><h2>Tasks</h2><button class="link" data-sheet="task">+ Add task</button></div>
     ${tasks.length ? `<ul class="cards">${tasks.map((k) => {
       const f = S.state.factors[k.subject] ?? 1;
@@ -981,15 +991,16 @@ function planView() {
         <div class="est">${honest !== k.estimateMin ? `<s>${k.estimateMin}</s>` : ""}<b>${honest}</b><small>min</small></div>
       </li>`;
     }).join("")}</ul>` : `<div class="empty"><p>Add what's due. Sarge finds the time and builds your plan.</p><button class="btn primary" data-sheet="task">Add your first task</button></div>`}
-    <button class="btn wide" data-act="replan">${svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>')} Life changed? Re-plan</button>
-    <section class="commit-card ${tomorrowSigned ? "signed" : ""}">
-      <div class="commit-head">${svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}<div><b>Hard Commitment</b><span>Your motivated self signs. Your future self can't take it back.</span></div></div>
-      ${tomorrowSigned ? `<p class="signed-line">Tomorrow is signed. Those sessions can't be moved or deleted.</p>` : `<button class="btn primary wide" data-sheet="commit">Sign tomorrow's plan</button>`}
-    </section>
-    <div class="section-head"><h2>Coming up</h2></div>
+    <div class="section-head"><h2>Coming up</h2>${earlyButton(upcoming[0])}</div>
     ${Object.keys(byDay).length ? Object.values(byDay).map(list => `
       <h3 class="day">${new Date(list[0].start).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}${committedDay(list[0].start) ? ` <span class="pill soft">Signed</span>` : ""}</h3>
-      <ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin}&nbsp;min</span></div></li>`).join("")}</ul>`).join("") : `<p class="muted">Nothing scheduled yet.</p>`}`;
+      <ul class="plan compact">${list.map((s) => `<li class="row"><time>${clock(s.start).replace(" ", "<small>")}</small></time><span class="subj">${esc(subjectIcon(s.subject))}</span><div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin}&nbsp;min</span></div></li>`).join("")}</ul>`).join("") : `<p class="muted">Nothing scheduled yet.</p>`}
+    <button class="btn wide" data-act="replan">${svg('<path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/>')} Rebuild schedule</button>
+    ${sessionsOn(dayKey(tomorrow)).length ? `<section class="commit-card ${tomorrowSigned ? "signed" : ""}">
+      <div class="commit-head">${svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>')}<div><b>Lock tomorrow’s plan</b><span>Once signed, these sessions can’t be moved or deleted.</span></div></div>
+      ${tomorrowSigned ? `<p class="signed-line">Tomorrow is signed. Those sessions can't be moved or deleted.</p>` : `<button class="btn primary wide" data-sheet="commit">Sign tomorrow's plan</button>`}
+    </section>` : ""}
+` : ""}`;
 }
 
 /* ---------- Slip Report ---------- */
@@ -998,8 +1009,13 @@ function reportView() {
   const r = weeklyReport(S.state.history, now());
   const max = Math.max(10, ...r.days.map((d) => d.avgSlip || 0));
   return `
-    <p class="eyebrow">This week</p>
-    <h1>Slip Report</h1>
+    <p class="eyebrow">Last 7 days</p>
+    <h1>Progress</h1>
+    ${!r.sessions ? `<section class="empty progress-empty">
+      <h2>${S.state.focus.log.length ? fmtMinutes(flexScore(S.state.focus.log, now()).totalMin) + " focused" : "Your week starts here"}</h2>
+      <p>Tap “I’m on it” when a planned session begins. Check back here to see your start times and progress.</p>
+      <button class="btn primary" data-tab="plan">View plan</button>
+    </section>` : ""}
     <div class="report-actions">
       <button class="btn wide" data-sheet="receipt">Today’s Slip Receipt</button>
       ${S.state.study.slips.length ? `<details class="panel"><summary>Distraction and exit slips</summary>
@@ -1007,9 +1023,9 @@ function reportView() {
       <button class="btn wide" data-sheet="estimates">Honest Estimates</button>
       ${S.state.sessions.filter(s => s.pending).map(s => `<button class="btn wide" data-act="review" data-id="${s.id}">Check in · ${esc(s.subject)}</button>`).join("")}
     </div>
-    <section class="score">
+    ${r.sessions ? `<section class="score">
       <div class="score-num">${r.avgStartGap}<small>min</small></div>
-      <p>average start gap</p>
+      <p>average delay before starting</p>
       <span class="pill ${r.avgStartGap <= 5 ? "good" : r.avgStartGap <= 10 ? "warn" : "bad"}">${r.avgStartGap <= 5 ? "Sharp" : r.avgStartGap <= 10 ? "Getting there" : "Slipping"}</span>
     </section>
     <div class="stats">
@@ -1018,11 +1034,11 @@ function reportView() {
       <div><b>${r.minutesLost}</b><span>min lost</span></div>
     </div>
     <section class="panel">
-      <h2>Start gap by day</h2>
+      <h2>Minutes late by day</h2>
       <div class="bars">${r.days.map((d) => `<div class="bar"><span class="bar-val">${d.avgSlip ?? "·"}</span><i style="height:${d.avgSlip == null ? 2 : Math.max(4, (d.avgSlip / max) * 100)}%" class="${d.avgSlip == null ? "none" : d.avgSlip <= 2 ? "good" : d.avgSlip <= 8 ? "warn" : "bad"}"></i><span>${d.label}</span></div>`).join("")}</div>
     </section>
     ${r.topPulls.length ? `<section class="panel"><h2>What pulled you away</h2><ul class="pulls">${r.topPulls.map((p) => `<li><span>${esc(p.tag)}</span><b>${p.min} min</b></li>`).join("")}</ul></section>` : ""}
-    <button class="btn primary wide" data-act="share">Share my score with my Squad</button>`;
+    <button class="btn primary wide" data-act="share">Share weekly progress</button>` : ""}`;
 }
 
 /* ---------- Squad ---------- */
@@ -1043,7 +1059,7 @@ function ago(at) {
 // Focus setup: who are you pairing with? Solo and paired minutes count equally.
 function pairRow(p) {
   const sq = S.state.squad;
-  if (!sq) return "";
+  if (!sq || sq.members.length < 2) return "";
   const mates = sq.members.filter((m) => !m.you);
   return `<div class="pair-pick">
     <div class="pair-head"><b>Pair up</b><span>Solo and paired time count equally.</span></div>
@@ -1127,76 +1143,65 @@ function postSheet() {
     </div>
     <div class="chips left pair-len">${FOCUS_PRESETS.map((m) => `<button class="chip ${post.data.min === m ? "on" : ""}" data-act="pair-len" data-min="${m}">${m} min</button>`).join("")}</div>` : ""}
     ${post ? postCard(post, true) : `<p class="muted">Pair up for a block first, then post it here.</p>`}
-    <p class="muted">${S.state.squad?.sample ? "Sample squad: your post shows in the feed here, but nothing is sent." : "Posting requires an online squad."}</p>
+    <p class="muted">Visible on this device only.</p>
     <button class="btn primary wide" data-act="post-send" ${post ? "" : "disabled"}>Post to Squad</button>`;
 }
 
-function sharedSummary() {
-  const latest = S.state.sessions.filter(s => s.group).sort((a, b) => b.start - a.start)[0];
-  const result = latest && Study.squadNetwork.result(latest, S.state.profile.name);
-  return `<section class="panel">
-    <h2>Shared blocks · Local demo</h2>
-    <p class="muted">Invite sample members during a scheduled block. If anyone quits or opens a blocked site, the group fails together.</p>
-    ${result ? `<p class="block-line">${esc(latest.subject)} · ${result.status}${result.actor ? " · Ended by " + esc(result.actor) : ""}</p><p>${latest.group.members.map(esc).join(", ")}</p>` : ""}
-    <button class="link" data-act="squad-limit">${access().limit("squadMaxMembers")} members including you · Squad limits</button>
-  </section>`;
+function squadRanks(t) {
+  const st = S.state;
+  const members = st.squad.members.map(m => {
+    if (m.you) return m;
+    const log = st.focus.log.filter(f => f.partner === m.name || f.participants?.includes(m.name));
+    return { ...m, weekMin: flexScore(log, t).totalMin };
+  });
+  return studyRanks({ members }, flexScore(st.focus.log, t).totalMin);
 }
 
 function groupControls(s) {
   const names = s.group?.members || [S.state.profile.name];
-  const candidates = [...new Set([...(S.state.squad?.members || []).map(m => m.name),
-    "Maya", "Ethan", "Priya", "Ari", "Noah", "Lena", "Leo", "Alex", "Sam", "Jules", "Kai", "Remy"])]
-    .filter(n => !names.includes(n));
+  const mates = S.state.squad?.members.filter(m => !m.you) || [];
+  if (!mates.length) return "";
   return `<details class="distractions" ${s.group ? "open" : ""}>
-    <summary>Shared block · ${names.length}/${access().limit("squadMaxMembers")}</summary>
-    <p class="muted">Local simulation. One person quitting or opening a blocked site ends the block for everyone.</p>
-    <div class="chips">${candidates.slice(0, 3).map(name => `<button class="chip" data-act="join-group" data-id="${s.id}" data-name="${esc(name)}">+ ${esc(name)}</button>`).join("")}</div>
-    ${names.length > 1 ? `<p>Joined · ${names.map(esc).join(", ")}</p>
-      <button class="link" data-act="mock-break" data-id="${s.id}">Simulate ${esc(names[1])} quitting</button>` : ""}
+    <summary>Study together · ${names.length} joined</summary>
+    <p class="muted">Share this timer. If anyone leaves early, the session ends for everyone.</p>
+    <div class="chips">${mates.map(m => names.includes(m.name)
+      ? `<button class="chip on" data-act="leave-group" data-id="${s.id}" data-name="${esc(m.name)}">${esc(m.name)} · Leave</button>`
+      : `<button class="chip" data-act="join-group" data-id="${s.id}" data-name="${esc(m.name)}">+ ${esc(m.name)}</button>`).join("")}</div>
   </details>`;
 }
 
 function squadView() {
   const sq = S.state.squad;
-  if (!sq) {
-    return `<p class="eyebrow">Squad</p><h1>Squad</h1>
-      ${flexStrip()}
-      ${sharedSummary()}
-      <div class="empty"><p>Your study time stays on this device. Try Jordan’s demo in Settings to see squad invites and FLEX rankings.</p></div>`;
-  }
-  const t = now();
-  const me = weeklyReport(S.state.history, t).avgStartGap;
-  const fx = flexScore(S.state.focus.log, t);
-  const members = sq.members.map((m) => (m.you ? { ...m, avgGap: me } : m)).sort((a, b) => a.avgGap - b.avgGap);
-  const flexBoard = studyRanks(sq, fx.totalMin);
-  const posts = [...(sq.posts || [])].sort((a, b) => b.at - a.at);
-  return `
-    <p class="eyebrow">Squad</p>
-    <h1>Your Squad</h1>
-    <div class="sample-note">Sample squad. Posts and invites stay on this device.</div>
-    ${sharedSummary()}
-    <div class="post-actions">
-      <button class="btn primary" data-act="post-open" data-type="pairup">${svg('<circle cx="9" cy="8" r="3.5"/><circle cx="16.5" cy="9" r="2.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M19 3v4M17 5h4"/>')} Pair up</button>
-      <button class="btn" data-act="post-open" data-type="flex">${svg(POST_ICON)} Flex</button>
-    </div>
+  const limit = access().limit("squadMaxMembers");
+  const add = `<form id="member-form">
+    <label class="field">Friend’s name<input name="friend" maxlength="24" autocomplete="off" required></label>
+    <button class="btn primary wide">Add to squad</button>
+  </form>`;
+  const about = `<p class="muted">Study together using one timer on this device. Choose a friend in Focus or add them to a running study session.</p>`;
+  if (!sq) return `<h1>Squad</h1><section class="panel"><h2>Who’s studying with you?</h2>${about}${add}</section>`;
+  const flexBoard = squadRanks(now());
+  const posts = [...sq.posts].sort((a, b) => b.at - a.at);
+  const latest = S.state.sessions.filter(s => s.group).sort((a,b) => b.start - a.start)[0];
+  const result = latest && Study.squadNetwork.result(latest, S.state.profile.name);
+  return `<h1>Squad</h1>${about}
+    ${sq.members.length > 1 ? '<button class="btn primary wide" data-act="pair-setup">Choose a study partner</button>' : ""}
     <section class="panel">
-      <h2>FLEX · Top Studier</h2>
-      <p class="muted board-note">Most focus time in the last 7 days. Every minute counts equally.</p>
+      <h2>FLEX · Last 7 days</h2>
+      <p class="muted board-note">Your total focus time and the time each friend studied with you on this device.</p>
       <ol class="board">${flexBoard.map(m => `<li class="${m.you ? "you" : ""} ${m.top ? "champion" : ""}">
-        <span class="rank">${m.rank}</span><span class="avatar">${esc(m.name.charAt(0))}</span>
+        <span class="rank">${m.minutes ? m.rank : "–"}</span><span class="avatar">${esc(m.name.charAt(0))}</span>
         <span class="who">${esc(m.name)}${m.you ? " (you)" : ""}${m.top ? crown + "<small>Top Studier</small>" : ""}</span>
         <b>${fmtMinutes(m.minutes)}</b></li>`).join("")}</ol>
     </section>
-    ${posts.length ? `<div class="posts">${posts.map((x) => postCard(x)).join("")}</div>` : ""}
-    <section class="panel">
-      <h2>Lowest start gap this week</h2>
-      <ol class="board">${members.map((m, i) => `<li class="${m.you ? "you" : ""}"><span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span><span class="who">${esc(m.name)}${m.you ? " (you)" : ""}</span><span class="streak">${m.streak ? `${m.streak}-day streak` : ""}</span><b>${m.avgGap} min</b></li>`).join("")}</ol>
-    </section>
-    <section class="panel">
-      <h2>Squad alerts</h2>
-      <ul class="feed">${sq.feed.map((f) => `<li><span class="avatar">${esc(f.who.charAt(0))}</span><p><b>${esc(f.who)}</b> ${esc(f.text)}</p><time>${esc(f.ago)}</time></li>`).join("")}</ul>
-    </section>
-    <p class="muted center">When you bail on a session, rung 3 of the Escalation Ladder tells your Squad.</p>`;
+    <details class="panel"><summary>Manage members · ${sq.members.length}/${limit}</summary>
+      ${sq.members.filter(m => !m.you).map(m => `<div class="member"><span>${esc(m.name)}</span>
+        <button class="link" data-act="remove-member" data-name="${esc(m.name)}">Remove</button></div>`).join("")}
+      ${sq.members.length < limit ? add : !access().has("squad") ? '<button class="btn wide" data-act="squad-limit">More members · Pro</button>' : ""}
+    </details>
+    ${result ? `<p class="block-line">${esc(latest.subject)} · ${result.status}${result.actor ? " · Ended by " + esc(result.actor) : ""}</p>` : ""}
+    <div class="section-head"><h2>Squad board</h2><button class="link" data-act="post-open" data-type="pairup">+ Add post</button></div>
+    <p class="muted">Posts are visible on this device only.</p>
+    ${posts.length ? `<div class="posts">${posts.map(post => postCard(post)).join("")}</div>` : ""}`;
 }
 
 /* ---------------- sheets ---------------- */
@@ -1229,19 +1234,19 @@ function renderSheet() {
   }
   if (sh.kind === "morning") {
     const list = sessionsOn(today());
-    return sheetWrap("Morning plan", `<p class="muted">${list.length ? "Check today’s study blocks." : "Add a task in Plan to schedule your first block."}</p>
+    return sheetWrap("Review plan", `<p class="muted">${list.length ? "Check today’s study blocks." : "Add a task in Plan to schedule your first block."}</p>
       ${list.map(s => `<div class="block-line"><div class="morning-block"><b>${clock(s.start)}</b><span>${esc(s.title)}</span><small>${s.plannedMin}&nbsp;min</small></div>
         ${s.status === "upcoming" && !committedDay(s.start) ? `<details><summary>Edit time</summary>
           <form class="edit-block" data-id="${s.id}"><label class="field">Start time<input name="time" type="time" value="${hm(new Date(s.start).getHours(), new Date(s.start).getMinutes())}" required></label>
           <button class="btn">Move block</button></form></details>` : ""}</div>`).join("")}
       <button class="btn wide" data-act="draft">Draft my day · Pro</button>
-      <p class="muted">Uses Sarge’s local scheduler to rebuild unsigned blocks in deadline order.</p>
+      <p class="muted">Schedules tasks with the closest deadlines first.</p>
       <button class="btn wide" data-tab="plan">Edit tasks and re-plan</button>
       <button class="btn primary wide" data-act="confirm-day">${S.state.study.confirmed === today() ? "Confirmed · Done" : "Confirm today’s plan"}</button>`);
   }
   if (sh.kind === "shutdown") {
     const next = sessionsOn(dayKey(addDays(now(), 1))).find(s => s.status === "upcoming");
-    return sheetWrap("Shutdown", `<p>${next ? `Tomorrow · ${clock(next.start)} · ${esc(next.title)}` : "Tomorrow is open."}</p>${receiptView()}
+    return sheetWrap("Wrap up today", `<p>${next ? `Tomorrow · ${clock(next.start)} · ${esc(next.title)}` : "Tomorrow is open."}</p>${receiptView()}
       <button class="btn wide" data-act="close-sheet">Finish the day</button>`);
   }
   if (sh.kind === "receipt") return sheetWrap("Slip Receipt", receiptView());
@@ -1252,6 +1257,9 @@ function renderSheet() {
     <p>Finish a planned block each day. Every seven study days in a streak earns a freeze. A missed day automatically uses one to protect your streak.</p>
     ${access().has("freezes") ? "<p>You can bank two freezes.</p>" : '<button class="btn wide" data-act="more-freezes">Second freeze · Pro</button>'}
     <button class="btn primary wide" data-act="close-sheet">Done</button>`);
+  if (sh.kind === "leave") return sheetWrap("End the shared session?", `<p>If ${esc(sh.name)} leaves, this session ends for everyone.</p>
+    <button class="btn primary wide" data-act="close-sheet">Keep studying</button>
+    <button class="btn wide" data-act="confirm-leave" data-id="${sh.id}">End for everyone</button>`);
   if (sh.kind === "outcome") {
     const block = S.state.sessions.find(s => s.id === sh.id);
     const c = block?.pending;
@@ -1268,19 +1276,28 @@ function renderSheet() {
   }
   if (sh.kind === "upgrade") return sheetWrap("Sarge Pro · $6.99/month", `
     <p>${Study.offers[sh.key]}</p>
-    <p class="muted">Preview only. Try Pro with the developer switch in Settings. No charges.</p>
+    <p class="muted">Subscriptions aren’t available yet. You can keep using your free plan.</p>
     <button class="btn primary wide" data-act="close-sheet">Got it</button>`);
   if (sh.kind === "tour") return tourSheet(sh.step);
   if (sh.kind === "preferences") return sheetWrap("Study settings", preferences());
   if (sh.kind === "settings") return sheetWrap("Settings", settingsSheet());
-  if (sh.kind === "name") return sheetWrap("Create a local account", nameSheet());
+  if (sh.kind === "early") {
+    const s = S.state.sessions.find(x => x.id === sh.id);
+    return sheetWrap("Start this session now?", `<p>This replaces the ${clock(s.start)} session on ${new Date(s.start).toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })}.</p>
+      <div class="goal">
+        <label class="field">What will you finish?<input id="goal" maxlength="80" value="${esc(s.title)}"></label>
+        <label class="field">Estimate in minutes (optional)<input id="estimate" type="number" min="1" max="1440" placeholder="${s.plannedMin}"></label>
+      </div>
+      ${Study.hardEnabled(S.state, now()) ? "<p>Hard Mode is on. Early exits require a sentence or QR code.</p>" : ""}
+      <button class="btn primary wide" data-act="checkin" data-id="${s.id}">Start ${s.plannedMin} min session</button>
+      <button class="btn ghost wide" data-act="close-sheet">Keep scheduled time</button>`);
+  }
   if (sh.kind === "task") return sheetWrap("Add a task", taskSheet());
   if (sh.kind === "commit") return sheetWrap("Sign tomorrow's plan", commitSheet());
   if (sh.kind === "ladder") return sheetWrap(ladderTitle(sh.rung), ladderSheet(sh));
-  if (sh.kind === "share") return sheetWrap("Share with your Squad", shareSheet());
   if (sh.kind === "tl") return tlSheet(sh.id);
   if (sh.kind === "post") return sheetWrap("Post to your Squad", postSheet());
-  if (sh.kind === "focus-early") return sheetWrap("Sarge says finish it.", focusEarlySheet());
+  if (sh.kind === "focus-early") return sheetWrap("End focus early?", focusEarlySheet());
   return "";
 }
 
@@ -1303,11 +1320,11 @@ function focusEarlySheet() {
 }
 
 const tour = [
-  ["plan", "Plan your first session", "Tap Add task and enter a deadline and a time estimate. Sarge fits study blocks around your other tasks."],
-  ["today", "Know when to start", "Check Today for your next countdown. Keep Sarge open so the session can start, then tap I’m on it when you begin."],
-  ["focus", "Study on your own time", "Pick a subject and a timer length, or choose Open. Camera recording is optional."],
-  ["report", "See what slowed you down", "Slip Report compares planned and actual start times. Look for distractions that keep coming up."],
-  ["squad", "Track your FLEX rank", "In the demo, tap your rank on Today to see the squad. The crown goes to whoever focused the longest over seven days. Solo and paired minutes count equally."],
+  ["today", "Start here", "Tap Add a task to schedule work. If you’re ready to study now, tap Start a timer."],
+  ["plan", "Check your schedule", "Add a due date and an estimate. Sarge finds open time before the deadline. Change your study hours in Settings."],
+  ["focus", "Start a timer", "Choose a subject and a duration. Open runs until you stop. Recording is optional."],
+  ["report", "Review your week", "See how late you started and compare your time estimates with how long tasks actually took."],
+  ["squad", "Study together", "Add a friend who’s with you. Choose their name in Focus to share a timer on this device."],
 ];
 
 function tourSheet(step) {
@@ -1324,36 +1341,18 @@ function tourSheet(step) {
   </div>`);
 }
 
-function nameSheet() {
-  return `<form id="name-form">
-    <p class="muted">Your name and plan are saved in this browser only. Clearing site data removes them.</p>
-    ${S.state?.mode === "real" ? '<p class="reset-warning">Creating a new account replaces your current plan and study history.</p>' : ""}
-    <label class="field">First name<input id="name-input" maxlength="30" autocomplete="given-name" placeholder="Your name" required></label>
-    <label class="tour-opt"><input type="checkbox" id="show-tour" checked> Show me around</label>
-    <button class="btn primary wide" type="submit">Create account</button>
-    <button class="btn ghost wide" type="button" data-act="close-sheet">Cancel</button>
-  </form>`;
-}
-
-// Shown in Settings so you can check on the iPhone, before going into airplane mode,
-// that Sarge has saved itself for offline use.
-function offlineStatus() {
-  if (!("serviceWorker" in navigator)) return { ok: false, text: "This browser can't save Sarge for offline use." };
-  if (navigator.serviceWorker.controller) return { ok: true, text: "Ready for airplane mode. Sarge is saved on this phone." };
-  return { ok: false, text: "Not saved for offline yet. With internet on, close Sarge and open it again." };
-}
-
 const hm = (h, m) => [h, m].map(n => String(n).padStart(2, "0")).join(":");
 
 function preferences() {
   const w = S.state.window;
   const p = S.state.study;
-  return `<section class="panel"><h2>Hard Mode · Pro</h2>
+  const advanced = `<details class="panel"><summary>Hard Mode · Pro</summary>
     <p class="muted">Scheduled blocks require a typed sentence or a printed QR code to exit early. Switching off takes 24 hours and applies to future blocks.</p>
     ${Study.hardEnabled(S.state, now()) && p.offAt ? `<p>Turns off in <b data-until="${p.offAt}"></b></p>` :
       `<button type="button" class="btn wide" data-act="hard">${Study.hardEnabled(S.state, now()) ? "Start switch-off countdown" : "Turn on Hard Mode"}</button>`}
     <button class="btn wide" data-act="exit-code">Printable exit QR · Pro</button>
-    </section><form id="preferences">
+    </details>`;
+  return `<form id="preferences">
     <h2>Study hours</h2>
     <div class="two">
       <label class="field">From<input type="time" name="from" required value="${hm(w.startH, w.startM)}"></label>
@@ -1364,34 +1363,23 @@ function preferences() {
     <label class="field">Shutdown<input type="time" name="shutdown" required value="${p.shutdown}"></label>
     <label class="tour-opt"><input type="checkbox" name="reminders" ${p.reminders ? "checked" : ""}> Ritual reminders</label>
     <p class="muted">Keep Sarge open for reminders. System notifications need permission and browser support.</p>
+    <details class="panel"><summary>Distractions & missed sessions</summary>
     <label class="field">Breathing pause (seconds)<input name="pauseSec" type="number" min="1" max="60" value="${p.pauseSec}" required></label>
     <p class="muted">Pro automatically moves missed blocks to the next opening.</p>
-    <label class="field">Mark missed after (minutes)<input name="missMin" type="number" min="1" max="50" value="${p.missMin}" required></label>
-    <button class="btn primary wide">Save settings</button></form>`;
+    <label class="field">Mark missed after (minutes)<input name="missMin" type="number" min="1" max="50" value="${p.missMin}" required></label></details>
+    <button class="btn primary wide">Save settings</button></form>${advanced}`;
 }
 
 function settingsSheet() {
-  const off = offlineStatus();
-  return `<div class="offline ${off.ok ? "ok" : "no"}">${svg(off.ok ? '<path d="M20 6 9 17l-5-5"/>' : '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>')}<span>${off.text}</span></div>
-    ${isDemo() ? `<p class="muted">You're in Jordan's demo. The clock runs from 5:55 PM so Calc starts on its own in 5 minutes.</p>
-      <button class="btn primary wide" data-act="demo">Restart Jordan's demo</button>` : ""}
-    <button class="btn wide" data-sheet="preferences">Study settings · ${access().tier}</button>
-    <button class="btn wide" disabled>Stakes (coming soon, 18+)</button>
-    <details><summary>Developer options</summary>
-      <button class="btn wide" data-act="tier">Switch to ${access().tier === "free" ? "Pro" : "Free"} · no payment</button>
-    </details>
-    <button class="btn wide" data-act="tour-start">Take the tour</button>
-    ${personalPlan ? `<button class="btn primary wide" data-act="return-plan">Return to ${esc(personalPlan.profile.name)}’s plan</button>`
-      : `<button class="btn wide" data-sheet="name">${isDemo() ? "Leave demo and create account" : "Start over"}</button>`}
-    ${!isDemo() ? `<button class="btn wide" data-act="demo">Try Jordan's demo</button>` : ""}
-    <details class="whats-built"><summary>What works in this version</summary>
-      <ul>
-        <li>Plans, auto-starting sessions, the Slip Tracker, Honest Estimates, Hard Commitment and the Slip Report all run on this phone, offline.</li>
-        <li>The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.</li>
-        <li>The Squad is sample data. Real squads require online accounts.</li>
-        <li>Sessions start when Sarge is open. Background reminders need the native app.</li>
-      </ul></details>
-    <button class="btn ghost wide" data-act="close-sheet">Close</button>`;
+  return `<p class="muted">${esc(S.state.profile.name)} · ${access().tier === "pro" ? "Pro" : "Free"} plan</p>
+    <button class="btn wide" data-sheet="preferences">Study settings</button>
+    <button class="btn wide" data-act="tour-start">Take the quick tour</button>
+    <p class="muted">Your data stays in this browser. Keep Sarge open for scheduled sessions and reminders.</p>
+    ${developer ? `<details><summary>Developer options</summary>
+      <button class="btn wide" data-act="tier">Switch to ${access().tier === "free" ? "Pro" : "Free"}</button>
+      <button class="btn wide" disabled>Stakes (coming soon, 18+)</button>
+    </details>` : ""}
+    <button class="btn primary wide" data-act="close-sheet">Done</button>`;
 }
 
 function taskSheet() {
@@ -1399,14 +1387,14 @@ function taskSheet() {
   const iso = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
   const subjects = [...new Set(["Calc", "Bio", "Chem", "History", "English", "Spanish", "Physics", ...S.state.tasks.map((t) => t.subject)])];
   return `<form id="task-form">
-    <label class="field">What's due<input id="task-title" maxlength="60" placeholder="Bio chapter 9" required></label>
+    <label class="field">Task name<input id="task-title" maxlength="60" placeholder="Bio chapter 9" required></label>
     <div class="two">
       <label class="field">Subject<select id="task-subject">${subjects.map((s) => `<option>${esc(s)}</option>`).join("")}</select></label>
       <label class="field">Your estimate<select id="task-min">${[15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 45 ? "selected" : ""}>${m} min</option>`).join("")}</select></label>
     </div>
-    <label class="field">Due<input id="task-due" type="date" value="${iso}" required></label>
-    <p class="muted">Sarge adjusts your estimate with Honest Estimates, then finds time before the deadline.</p>
-    <button class="btn primary wide" type="submit">Add and plan it</button></form>`;
+    <label class="field">Due<input id="task-due" type="date" min="${today()}" value="${iso}" required></label>
+    <p class="muted">We’ll schedule study time before your deadline. You can review the times in Plan.</p>
+    <button class="btn primary wide" type="submit">Schedule task</button></form>`;
 }
 
 function commitSheet() {
@@ -1421,13 +1409,13 @@ function commitSheet() {
 }
 
 function ladderTitle(rung) {
-  return { nudge: "Sarge says no.", friction: "Still want out?", squad: "Your Squad will know.", lockdown: "Lockdown." }[rung.key];
+  return { nudge: "Stop studying?", friction: "What interrupted you?", squad: "Confirm early exit", lockdown: "Quitting is locked" }[rung.key];
 }
 
 function ladderSheet({ rung, id }) {
   const s = S.state.sessions.find((x) => x.id === id);
   const left = s ? Math.max(0, Math.ceil((sessionEnd(s) - now()) / MIN)) : 0;
-  const rungDots = `<div class="rungs">${["Nudge", "Friction", "Squad", "Lockdown"].map((n, i) => `<span class="${i + 1 <= rung.level ? "on" : ""}">${n}</span>`).join("")}</div>`;
+  const rungDots = `<div class="rungs">${["Pause", "Reason", "Confirm", "Lock"].map((n, i) => `<span class="${i + 1 <= rung.level ? "on" : ""}">${n}</span>`).join("")}</div>`;
   if (rung.key === "nudge") {
     return `${rungDots}<p class="big-copy">${committedDay(s.start) ? `You signed this plan on ${new Date(S.state.commitment.signedAt).toLocaleDateString("en-US", { weekday: "long" })}.` : "You planned this."} ${left} minutes left.</p>
       <button class="btn primary wide" data-act="stay">Keep going</button>
@@ -1440,22 +1428,27 @@ function ladderSheet({ rung, id }) {
       <button class="hold ${S.reason ? "" : "disabled"}" data-hold="${id}" ${S.reason ? "" : "disabled"}><i></i><span>${S.reason ? "Hold to quit" : "Pick a reason first"}</span></button>`;
   }
   if (rung.key === "squad") {
-    const who = S.state.squad?.members.filter((m) => !m.you).map((m) => m.name).join(", ");
-    return `${rungDots}<p class="big-copy">If you quit now, your Squad sees:</p>
-      <div class="alert-preview"><b>${esc(S.state.profile.name)}</b> quit ${esc(s.subject)} ${Math.max(1, Math.round((now() - (s.actualStart || s.start)) / MIN))} min in.</div>
-      <p class="muted">${who ? `Goes to ${esc(who)}.` : "Squads require online accounts."}${S.state.squad?.sample ? " Sample squad: nothing is actually sent." : ""}</p>
-      <button class="btn primary wide" data-act="stay">Keep going</button>
-      <button class="btn ghost wide" data-act="bail" data-id="${id}">Quit and tell my Squad</button>`;
+    return `${rungDots}<p class="big-copy">End this session?</p>
+      <p class="muted">${s.group ? "Leaving ends this session for everyone." : "This will be recorded as an early exit."}</p>
+      <button class="btn primary wide" data-act="stay">Keep studying</button>
+      <button class="btn ghost wide" data-act="bail" data-id="${id}">End session</button>`;
   }
   return `${rungDots}<p class="big-copy">You've bailed already today. Quitting is locked for 24 hours, until ${clock(S.state.ladder.lockdownUntil)} tomorrow.</p>
     <button class="btn primary wide" data-act="stay">Back to work</button>`;
 }
 
-function shareSheet() {
+async function shareWeek() {
   const r = weeklyReport(S.state.history, now());
-  return `<div class="share-card">${LOGO}<b>${esc(S.state.profile.name)}'s week</b><div class="score-num">${r.avgStartGap}<small>min</small></div><span>average start gap · ${r.onTimeRate}% on time</span></div>
-    <p class="muted">${S.state.squad?.sample ? "Sample squad: this shows how sharing works. Nothing is sent." : "Sharing requires an online squad."}</p>
-    <button class="btn primary wide" data-act="close-sheet">Done</button>`;
+  const text = `My Sarge week · ${r.sessions} scheduled sessions · ${r.onTimeRate}% on time · ${r.avgStartGap} min average delay`;
+  try {
+    if (navigator.share) await navigator.share({ text });
+    else {
+      await navigator.clipboard.writeText(text);
+      toast("Weekly progress copied.");
+    }
+  } catch (err) {
+    if (err.name !== "AbortError") toast("Couldn’t share. Try saving your Slip Receipt.");
+  }
 }
 
 /* ---------------- actions ---------------- */
@@ -1473,12 +1466,14 @@ function replan(quiet, scheduler = schedule) {
   }).filter(Boolean);
   st.study.confirmed = null;
   const { blocks, unscheduled } = scheduler(tasks, { now: t, window: st.window, factors: st.factors, busy });
+  st.unplaced = unscheduled;
   st.sessions = [
     ...busy,
     ...blocks.map((b) => ({ id: `s-${Math.random().toString(36).slice(2, 9)}`, taskId: b.taskId, title: b.title, subject: b.subject, start: b.start, plannedMin: b.plannedMin, status: "upcoming", actualStart: null, actualEnd: null, slipMin: null, tag: null, quitAttempts: 0 })),
   ];
   save();
   if (!quiet) toast(unscheduled.length ? `Couldn't fit ${unscheduled.map((u) => u.title).join(", ")} before the deadline.` : `Plan rebuilt: ${blocks.length} session${blocks.length === 1 ? "" : "s"}.`);
+  return unscheduled;
 }
 
 function quit(id) {
@@ -1538,13 +1533,15 @@ function bail(id, unlockedApp) {
   if (s.actualStart) requestOutcome(s, Math.round((t - s.actualStart) / MIN));
   save();
   render();
-  toast(S.state.squad?.sample ? "Session quit. Your sample squad would see it." : "Session quit and logged.");
+  toast("Session ended and logged.");
 }
 
 document.addEventListener("click", (e) => {
   if (e.target.closest(".tl-player")) return togglePlayer(); // tap the video to play or pause
   const el = e.target.closest("[data-act],[data-tab],[data-sheet],[data-open]");
   if (!el) return;
+  clearTimeout(toastTimer);
+  $("#toast").classList.remove("show");
   const { act, id } = el.dataset;
   if (el.dataset.tab) {
     S.tab = el.dataset.tab;
@@ -1611,6 +1608,7 @@ document.addEventListener("click", (e) => {
       if (requireFeature("squad")) toast("Your squad can include 12 people.");
       return;
     case "join-group":
+      if (!st.squad?.members.some(m => !m.you && m.name === el.dataset.name)) return;
       if (!s?.actualStart || s.status !== "live") return;
       if (!Study.squadNetwork.join(st, s, el.dataset.name)) {
         if (requireFeature("squad")) toast("This squad is full.");
@@ -1618,8 +1616,19 @@ document.addEventListener("click", (e) => {
       }
       save();
       return render();
-    case "mock-break":
-      return failGroup(s, s.group.members[1]);
+    case "leave-group":
+      if (!s?.group?.members.includes(el.dataset.name)) return;
+      S.sheet = { kind: "leave", name: el.dataset.name, id };
+      return render();
+    case "confirm-leave":
+      if (S.sheet?.kind !== "leave") return;
+      return failGroup(s, S.sheet.name);
+    case "remove-member":
+      st.squad.members = st.squad.members.filter(m => m.you || m.name !== el.dataset.name);
+      if (st.focus.prefs.partner === el.dataset.name) st.focus.prefs.partner = null;
+      if (st.squad.members.length === 1 && !st.squad.posts.length) st.squad = null;
+      save();
+      return render();
     case "pause-site":
       if (s?.status !== "live" || !Object.hasOwn(Study.sites, el.dataset.app)) return;
       s.pause = { app: el.dataset.app, until: now() + st.study.pauseSec * 1000 };
@@ -1652,24 +1661,11 @@ document.addEventListener("click", (e) => {
       S.sheet = { kind: "estimates", all: true };
       return render();
     case "tier":
+      if (!developer) return;
       st.entitlement.pro = !st.entitlement.pro;
       save();
       render();
-      return toast(`Previewing ${access().tier}`);
-    case "return-plan": {
-      if (!personalPlan) return;
-      stopFocusHard();
-      personalPlan.timelapses = st.timelapses;
-      S.state = personalPlan;
-      personalPlan = null;
-      S.tab = "today";
-      S.sessionOpen = null;
-      S.sheet = null;
-      save();
-      render();
-      tick();
-      return;
-    }
+      return toast(`Plan changed to ${access().tier}`);
     case "tour-start":
     case "tour-next":
     case "tour-back": {
@@ -1680,12 +1676,14 @@ document.addEventListener("click", (e) => {
       window.scrollTo(0, 0);
       return render();
     }
-    case "demo":
-      return startDemo();
     case "tour-end":
     case "close-sheet":
       if (S.sheet?.kind === "tour") S.tab = S.sheet.origin;
       S.sheet = null;
+      return render();
+    case "early":
+      if (s?.status !== "upcoming" || committedDay(s.start) || committedDay(now())) return;
+      S.sheet = { kind: "early", id };
       return render();
     case "checkin": {
       if (!$("#goal")) {
@@ -1693,6 +1691,20 @@ document.addEventListener("click", (e) => {
         return render();
       }
       if (!$("#estimate").reportValidity()) return;
+      if (S.sheet?.kind === "early") {
+        const t = now();
+        if (s.status !== "upcoming" || committedDay(s.start) || committedDay(t) ||
+            st.sessions.some(x => x !== s && (x.status === "live" || (x.status === "upcoming" && x.start < t + s.plannedMin * MIN)))) {
+          return toast("Another session is scheduled during this time.");
+        }
+        s.start = t;
+        s.status = "live";
+        s.hard = Study.hardEnabled(st, t);
+        S.sheet = null;
+        S.tab = "today";
+        window.scrollTo(0, 0);
+      }
+      if (s.status !== "live" || s.actualStart) return;
       s.goal = $("#goal").value.trim() || s.title || s.subject;
       s.estimate = Number($("#estimate").value) || s.plannedMin;
       const t = now();
@@ -1702,7 +1714,7 @@ document.addEventListener("click", (e) => {
       S.sessionOpen = s.id;
       save();
       render();
-      return toast(isOnTime(s.slipMin) ? "On time. Logged." : `${s.slipMin} minute slip logged.`);
+      return;
     }
     case "tag": {
       s.tag = el.dataset.tag;
@@ -1748,13 +1760,18 @@ document.addEventListener("click", (e) => {
       replan();
       return render();
     case "share":
-      S.sheet = "share";
-      return render();
+      return shareWeek();
 
     /* focus + time-lapse */
     case "pref-min":
       st.focus.prefs.min = Number(el.dataset.min);
       save();
+      return render();
+    case "pair-setup":
+      S.tab = "focus";
+      st.focus.prefs.partner ||= st.squad.members.find(m => !m.you)?.name || null;
+      save();
+      window.scrollTo(0, 0);
       return render();
     case "pref-partner":
       st.focus.prefs.partner = el.dataset.name || null;
@@ -1782,7 +1799,7 @@ document.addEventListener("click", (e) => {
       save();
       render();
       window.scrollTo(0, 0);
-      return toast(st.squad.sample ? "Posted to your sample squad. Nothing is sent." : "Posted.");
+      return toast("Added to the squad board.");
     }
     case "invite-dismiss":
     case "pair-join": {
@@ -1959,6 +1976,21 @@ document.addEventListener("submit", (e) => {
     save();
     return render();
   }
+  if (f.id === "member-form") {
+    const st = S.state;
+    const name = f.elements.friend.value.trim();
+    const sq = st.squad || { members: [{ name: st.profile.name, you: true }], posts: [], feed: [] };
+    if (!name || sq.members.some(m => m.name.toLocaleLowerCase() === name.toLocaleLowerCase())) return toast("Use a different name for each person.");
+    if (sq.members.length >= access().limit("squadMaxMembers")) {
+      if (requireFeature("squad")) toast("Your squad is full.");
+      return;
+    }
+    sq.members.push({ name });
+    st.squad = sq;
+    save();
+    render();
+    return toast(`${name} joined your squad.`);
+  }
   if (f.id === "name-form") {
     const input = $("#name-input");
     if (!input.value.trim()) {
@@ -1969,9 +2001,18 @@ document.addEventListener("submit", (e) => {
   }
   if (f.id === "task-form") {
     const [y, m, d] = $("#task-due").value.split("-").map(Number);
-    S.state.tasks.push({ id: `t-${Math.random().toString(36).slice(2, 9)}`, title: $("#task-title").value.trim(), subject: $("#task-subject").value, estimateMin: Number($("#task-min").value), due: new Date(y, m - 1, d, 23, 59).getTime(), done: false });
+    if (!$("#task-title").value.trim()) return toast("Enter a task name.");
+    const task = { id: `t-${Math.random().toString(36).slice(2, 9)}`, title: $("#task-title").value.trim(), subject: $("#task-subject").value, estimateMin: Number($("#task-min").value), due: new Date(y, m - 1, d, 23, 59).getTime(), done: false };
+    S.state.tasks.push(task);
     S.sheet = null;
-    replan();
+    const missing = replan(true);
+    const first = S.state.sessions.find(s => s.taskId === task.id);
+    S.tab = "plan";
+    window.scrollTo(0, 0);
+    if (!missing.length && first) {
+      const date = dayKey(first.start) === today() ? "today" : new Date(first.start).toLocaleDateString("en-US", {month:"short", day:"numeric"});
+      toast(`Scheduled ${date} at ${clock(first.start)}.`);
+    } else toast("Some work won’t fit. Check your study hours in Settings.");
     return render();
   }
   if (f.id === "commit-form") {
@@ -2005,9 +2046,6 @@ function toast(msg) {
 /* ---------------- boot ---------------- */
 
 load();
-// A demo started hours ago (say, the night before the pitch) would have run past Calc.
-// Start it fresh so it always opens at 5:55 PM with the countdown at 5:00.
-if (S.state?.mode === "demo" && S.state.clock && Date.now() - S.state.clock.real > 3 * 60 * MIN) startDemo();
 // A session that's running stays on screen after a reload or reopening the app.
 S.sessionOpen = S.state?.sessions.find((s) => s.status === "live")?.id || null;
 // A focus block survives a reload too, but the camera doesn't: its frames were only in memory.

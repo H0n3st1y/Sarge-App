@@ -1,6 +1,6 @@
 // Offline support. Online: always fetch the newest files and refresh the saved copy.
-// Offline (airplane mode): serve the saved copy, so Sarge still opens during the pitch.
-const VERSION = "sarge-v6";
+// Serve the saved copy offline.
+const VERSION = "sarge-v7";
 const FILES = [
   "./",
   "index.html",
@@ -11,7 +11,6 @@ const FILES = [
   "js/receipt.js",
   "js/unlock.js",
   "js/vendor/qr.js",
-  "js/demo.js",
   "js/timelapse.js",
   "js/store.js",
   "manifest.webmanifest",
