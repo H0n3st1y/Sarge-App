@@ -118,6 +118,16 @@ const subjectIcon = (subj) => SUBJECT_ICON[subj] || (subj || "?").charAt(0);
 
 /* ---------------- clock tick: auto-start, auto-finish ---------------- */
 
+async function notifyRitual(key) {
+  if (globalThis.Notification?.permission !== "granted") return;
+  const title = key === "morning" ? "Sarge · Review your plan" : "Sarge · Your Slip Receipt is ready";
+  try {
+    const worker = await navigator.serviceWorker?.getRegistration();
+    if (worker?.active) await worker.showNotification(title);
+    else new Notification(title);
+  } catch { /* The in-app reminder still works. */ }
+}
+
 function tick() {
   if (!S.state) return;
   const t = now();
@@ -165,6 +175,13 @@ function tick() {
     changed = true;
   } else if (L.level && !L.lockdownUntil && L.lastBailAt && t - L.lastBailAt > LOCKDOWN_MS) {
     L.level = 0;
+    changed = true;
+  }
+  const due = Study.dueRitual(S.state.study, t);
+  if (due && !S.sessionOpen && !S.sheet && !fa) {
+    S.state.study.seen[due] = dayKey(t);
+    S.sheet = due;
+    notifyRitual(due);
     changed = true;
   }
   if (changed) {
@@ -416,6 +433,7 @@ function todayView() {
         <div class="row-main"><strong>${esc(s.subject)}</strong><span>${esc(s.title)} · ${s.plannedMin} min</span></div>
         ${statusPill(s)}
       </li>`).join("")}</ul></div></div>` : ""}
+    <div class="ritual-links"><button class="link" data-sheet="morning">Morning plan</button><button class="link" data-sheet="shutdown">Shutdown</button></div>
     ${hint ? `<div class="tip"><b>Honest Estimates</b><span>${esc(hint[0])} takes about ${Math.round((hint[1] - 1) * 100)}% longer than estimated. ${hint[0] === "Bio" && bio ? `Sarge sets aside ${honestMinutes(50, bio)} minutes for a 50-minute chapter.` : "Sarge adds that time to your plan."}</span></div>` : ""}`;
 }
 
@@ -1139,6 +1157,18 @@ function renderSheet() {
       <button class="btn wide">End block</button>
       <button type="button" class="btn primary wide" data-act="close-sheet">Stay</button></form>`);
   }
+  if (sh.kind === "morning") {
+    const list = sessionsOn(today());
+    return sheetWrap("Morning plan", `<p class="muted">${list.length ? "Check today’s study blocks." : "Add a task in Plan to schedule your first block."}</p>
+      ${list.map(s => `<p class="block-line"><b>${clock(s.start)}</b> · ${esc(s.title)} · ${s.plannedMin} min</p>`).join("")}
+      <button class="btn wide" data-tab="plan">Edit tasks and re-plan</button>
+      <button class="btn primary wide" data-act="confirm-day">${S.state.study.confirmed === today() ? "Confirmed · Done" : "Confirm today’s plan"}</button>`);
+  }
+  if (sh.kind === "shutdown") {
+    const next = sessionsOn(dayKey(addDays(now(), 1))).find(s => s.status === "upcoming");
+    return sheetWrap("Shutdown", `<p>${next ? `Tomorrow · ${clock(next.start)} · ${esc(next.title)}` : "Tomorrow is open."}</p>${receiptView()}
+      <button class="btn wide" data-act="close-sheet">Finish the day</button>`);
+  }
   if (sh.kind === "receipt") return sheetWrap("Slip Receipt", receiptView());
   if (sh.kind === "wardrobe") return sheetWrap("Bear outfits", `<canvas class="bear-preview" data-bear="${Study.daily(S.state, now()).mood}" width="120" height="120"></canvas>
     ${["Classic", "Beanie", "Scarf", "Crown"].map((v, i) => `<button class="btn wide" data-act="outfit" data-value="${v}">${v}${i ? " · Pro" : ""}${(selected("outfit") || "Classic") === v ? " ✓" : ""}</button>`).join("")}
@@ -1244,6 +1274,10 @@ function preferences() {
     ${Study.hardEnabled(S.state, now()) && p.offAt ? `<p>Turns off in <b data-until="${p.offAt}"></b></p>` :
       `<button type="button" class="btn wide" data-act="hard">${Study.hardEnabled(S.state, now()) ? "Start switch-off countdown" : "Turn on Hard Mode"}</button>`}
     </section><form id="preferences">
+    <label class="field">Morning plan<input type="time" name="morning" required value="${p.morning}"></label>
+    <label class="field">Shutdown<input type="time" name="shutdown" required value="${p.shutdown}"></label>
+    <label class="tour-opt"><input type="checkbox" name="reminders" ${p.reminders ? "checked" : ""}> Ritual reminders</label>
+    <p class="muted">Keep Sarge open for reminders. System notifications need permission and browser support.</p>
     <label class="field">Breathing pause (seconds)<input name="pauseSec" type="number" min="1" max="60" value="${p.pauseSec}" required></label>
     <p class="muted">Pro automatically moves missed blocks to the next opening.</p>
     <label class="field">Mark missed after (minutes)<input name="missMin" type="number" min="1" max="50" value="${p.missMin}" required></label>
@@ -1429,6 +1463,13 @@ document.addEventListener("click", (e) => {
   const st = S.state;
   const s = st?.sessions.find((x) => x.id === id);
   switch (act) {
+    case "confirm-day":
+      st.study.confirmed = today();
+      st.study.seen.morning = today();
+      S.sheet = null;
+      save();
+      render();
+      return toast("Plan confirmed.");
     case "receipt-share":
       return Art.share($("#receipt")).catch(() => toast("Couldn’t save the image. Try again."));
     case "design":
@@ -1745,6 +1786,13 @@ document.addEventListener("submit", (e) => {
   if (f.id === "preferences") {
     const data = new FormData(f);
     const p = S.state.study;
+    p.morning = data.get("morning");
+    p.shutdown = data.get("shutdown");
+    if (p.morning >= p.shutdown) return toast("Set shutdown after your morning plan.");
+    p.reminders = data.has("reminders");
+    if (p.reminders && globalThis.Notification?.permission === "default") {
+      Notification.requestPermission().catch(() => toast("Reminders will appear in Sarge."));
+    }
     p.pauseSec = Number(data.get("pauseSec"));
     p.missMin = Number(data.get("missMin"));
     S.sheet = null;

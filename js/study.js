@@ -142,3 +142,12 @@ export function daily(st, t) {
   return { date: dayKey(t), planned: blocks.length, finished: blocks.filter(s => s.status === "done").length,
     slips, longest, mood: bearMood(slips, blocks.length) };
 }
+
+export function dueRitual(p, t) {
+  if (!p.reminders) return null;
+  const due = ["morning", "shutdown"].filter(key => {
+    const [h, m] = p[key].split(":").map(Number);
+    return atTime(t, h, m) <= t;
+  }).at(-1);
+  return due && p.seen[due] !== dayKey(t) ? due : null;
+}

@@ -513,3 +513,7 @@ button:disabled { opacity: .55; cursor: default; }
 .study-summary .link { white-space: nowrap; }
 
 #receipt { display: block; margin: 12px auto; width: min(100%, 36dvh, 340px); border-radius: 18px; }
+
+.ritual-links { display: flex; justify-content: space-between; margin-top: 12px; }
+.block-line { border-bottom: 1px solid var(--line); padding: 12px 0; }
+#preferences .field { margin-top: 14px; }

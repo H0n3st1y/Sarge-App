@@ -72,3 +72,13 @@ test("bear mood uses daily slip rate including threshold boundaries", () => {
   assert.equal(study.bearMood(0, 0), "okay");
   assert.deepEqual([0, 1, 2, 3, 6].map(n => study.bearMood(n, 4)), ["proud", "okay", "worried", "disappointed", "disappointed"]);
 });
+
+test("reminders pick the current ritual once per local day", () => {
+  const p = { reminders: true, morning: "08:30", shutdown: "21:00", seen: {} };
+  const t = Date.now();
+  assert.equal(study.dueRitual(p, atTime(t, 8, 29)), null);
+  assert.equal(study.dueRitual(p, atTime(t, 8, 30)), "morning");
+  p.seen.morning = dayKey(t);
+  assert.equal(study.dueRitual(p, atTime(t, 9)), null);
+  assert.equal(study.dueRitual(p, atTime(t, 21)), "shutdown");
+});
