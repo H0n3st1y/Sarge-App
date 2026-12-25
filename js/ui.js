@@ -36,6 +36,16 @@ export function setPref(key, value) {
   applyPrefs();
 }
 
+// iPhones before iOS 17.5 don't know light-dark(). Write both palettes out for them, read from the same list in app.css.
+if (!CSS.supports("color", "light-dark(#000, #fff)")) {
+  const list = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]).find((rule) => rule.selectorText === ":root").style;
+  const pairs = [...list].map((name) => [name, ...(/light-dark\((.+), (.+)\)/.exec(list.getPropertyValue(name)) || []).slice(1)]).filter((pair) => pair[2]);
+  const palette = (n) => pairs.map((pair) => `${pair[0]}:${pair[n]}`).join(";");
+  const style = document.createElement("style");
+  style.textContent = `:root{${palette(1)}} :root[data-theme="dark"],#session,#focus,body.in-session #sheet{${palette(2)}}`;
+  document.head.append(style);
+}
+
 export const noMotion = () => prefs.motion === "reduced" || (prefs.motion === "system" && systemReduce.matches);
 export const isDark = () => prefs.theme === "dark" || (prefs.theme === "system" && systemDark.matches);
 // The phone frame only makes sense on a screen wide enough to show it with room around it.
