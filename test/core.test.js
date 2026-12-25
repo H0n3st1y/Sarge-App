@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { slipMinutes, isOnTime, updateFactor, honestMinutes, schedule, nextRung, isLockedDown, weeklyReport, atTime, addDays, MIN, countdown } from "../js/core.js";
-import { demoState } from "../js/demo.js";
+import { demoStart, demoState } from "../js/demo.js";
+import { settleStreak } from "../js/study.js";
 
 const now = new Date(2027, 1, 9, 17, 55).getTime(); // Tuesday Feb 9 2027, 5:55 PM
 const window = { startH: 15, startM: 30, endH: 22, endM: 0 };
@@ -92,6 +93,16 @@ test("demo day matches the pitch script", () => {
   assert.equal(s.factors.Bio, 1.3); // chapter 7 took 65 minutes, not 50
 });
 
+test("demo always opens on this week's Tuesday at 5:55 PM", () => {
+  const days = [new Date(2027, 1, 7, 9), new Date(2027, 1, 9, 23, 30), new Date(2027, 1, 13, 1), new Date(2026, 11, 31, 22),
+    new Date(2027, 2, 14, 12), new Date(2027, 10, 7, 12)]; // the last two are the days the clocks change
+  for (const day of days) {
+    const d = new Date(demoStart(day.getTime()));
+    assert.deepEqual([d.getDay(), d.getHours(), d.getMinutes()], [2, 17, 55], day.toString());
+    assert.ok(Math.abs(d - day) < 6 * 24 * 60 * MIN);
+  }
+});
+
 /* ---------------- focus timer + time-lapse ---------------- */
 import { fmtMinutes, focusStats, frameInterval, thinFrames, speedLabel, videoSeconds, TL_MAX_FRAMES, dayKey } from "../js/core.js";
 
@@ -134,6 +145,7 @@ test("demo week has a 7-day focus streak", () => {
   const f = focusStats(st.focus.log, now);
   assert.equal(f.streak, 7);
   assert.equal(f.todayMin, 95); // Chem 50 + History 45, already done today
+  assert.equal(settleStreak(st, now).days, 7); // the streak on Today says the same
   assert.deepEqual(st.timelapses, []);
 });
 
@@ -189,6 +201,15 @@ test("FLEX counts solo and paired minutes equally over seven days", () => {
 test("demo has some paired focus to flex", () => {
   const f = flexScore(demoState(now).focus.log, now);
   assert.ok(f.pairedMin > 0 && f.soloMin > 0);
+});
+
+test("demo squad: Jordan sits right behind Maya on both boards", () => {
+  const st = demoState(now);
+  const byTime = studyRanks(st.squad, flexScore(st.focus.log, now).totalMin);
+  assert.deepEqual(byTime.map(m => m.name), ["Maya", "Jordan", "Ethan", "Priya"]);
+  const mine = weeklyReport(st.history, now).avgStartGap;
+  const byGap = st.squad.members.map(m => ({ name: m.name, gap: m.you ? mine : m.avgGap })).sort((a, b) => a.gap - b.gap);
+  assert.deepEqual(byGap.map(m => m.name), ["Maya", "Jordan", "Ethan", "Priya"]);
 });
 
 test("Top Studier shares ties and requires positive minutes", () => {

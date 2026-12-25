@@ -159,6 +159,10 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .collapsed .brand > span { opacity: 0; transform: translateY(-8px); }
 .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: transparent; color: var(--muted); border-radius: 14px; }
 .icon-btn:hover { background: var(--card-2); color: var(--text); }
+/* Shown in the top bar for as long as Jordan's demo is open. */
+.demo-pill { position: relative; min-height: 32px; padding: 4px 13px; border: 0; border-radius: 999px; background: var(--amber-bg); color: var(--amber); font-size: 13px; font-weight: 600; }
+.demo-pill::after { content: ""; position: absolute; inset: -6px 0; } /* easier to hit than it looks */
+.on-art .demo-pill { background: #0a1c1499; color: #f3d39a; }
 
 /* ---------------- Screen ---------------- */
 #app { position: relative; overflow-x: clip; min-height: var(--vh); }
@@ -192,7 +196,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .hero-big span { font: 600 64px/0.95 var(--font); letter-spacing: -0.05em; font-variant-numeric: tabular-nums; }
 .hero-big small { color: #f6f6e9e0; font-size: 14px; }
 .hero .btn { margin-top: 14px; }
-.hero.done { padding-bottom: 46px; } /* no button here, so leave the water to the boat */
+.vista:has(+ .boat) .hero:not(:has(.btn)) { padding-bottom: 46px; } /* no button under the words, so leave the water to the boat */
 .hero.live .hero-kicker::before, .hero.alert .hero-kicker::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--mint); color: #a3cc9390; animation: ping 1.8s infinite; }
 .hero.alert .hero-kicker::before { background: #ffb4a8; color: #ffb4a890; }
 .hero.alert h2 span { color: #ffc2b6; }
@@ -405,6 +409,13 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--green-3); color: var(--green); display: grid; place-items: center; font-weight: 650; flex-shrink: 0; }
 .board li.you .avatar { background: var(--green); color: var(--on-green); }
 .who { flex: 1; min-width: 0; }
+.who small { display: block; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+.feed { list-style: none; margin: 0; padding: 0; }
+.feed li { display: flex; align-items: center; gap: 12px; padding: 11px 0; border-top: 1px solid var(--line); }
+.feed li:first-child { border-top: 0; padding-top: 0; }
+.feed p { flex: 1; min-width: 0; font-size: 14px; line-height: 1.4; color: var(--muted); }
+.feed p b { color: var(--text); }
+.feed time { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .board b { font-variant-numeric: tabular-nums; }
 .board-note { margin: -8px 0 8px; font-size: 13px; }
 
@@ -662,6 +673,7 @@ svg.crown { width: 17px; height: 17px; vertical-align: -2px; color: var(--amber)
 .rungs span { font-size: 10.5px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.05em; text-align: center; padding: 7px 2px; border-radius: 9px; background: var(--card-2); color: var(--muted); transition: background 300ms, color 300ms; }
 .rungs span.on { background: var(--red-bg); color: var(--red); }
 .rungs span.on:last-of-type { animation: pop 400ms var(--spring); }
+.alert-preview { margin: 0 0 10px; padding: 14px 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); }
 .hold { position: relative; overflow: hidden; width: 100%; min-height: 54px; margin-top: 12px; border: 1.5px solid var(--red); color: var(--red); background: transparent; border-radius: 16px; font-weight: 650; touch-action: none; -webkit-user-select: none; user-select: none; }
 .hold.disabled { opacity: 0.45; }
 .hold i { position: absolute; inset: 100% -60px -8px 0; background: var(--red-bg); /* the waves on top: one period is 60px wide */
@@ -805,8 +817,12 @@ label.set-row { cursor: pointer; }
 
 /* ---------------- Welcome ---------------- */
 .welcome { max-width: 560px; margin: 0 auto; padding: 0 22px calc(28px + var(--bottom)); }
-.welcome .vista { min-height: calc(var(--still) * .62); padding-top: calc(18px + var(--top)); padding-bottom: 96px; margin-bottom: 26px; }
-@media (max-height: 640px) { .welcome .vista-main { padding-top: 30px; } }
+.welcome .vista { min-height: min(calc(var(--still) * .62), calc(var(--still) - 322px)); /* leaves room for both buttons */ padding-top: calc(18px + var(--top)); padding-bottom: 96px; margin-bottom: 26px; }
+@media (max-height: 720px) and (max-width: 959px) { /* with Safari's bars showing */
+  .welcome .vista { padding-bottom: 78px; margin-bottom: 20px; }
+  .welcome .vista-main { padding-top: 26px; }
+  .welcome #name-form .field { margin-top: 0; }
+}
 .welcome .brand { font-size: 24px; margin: 0; flex: none; }
 .welcome .brand .icon-btn { margin-left: auto; margin-right: -10px; }
 .welcome .logo { width: 34px; height: 34px; }

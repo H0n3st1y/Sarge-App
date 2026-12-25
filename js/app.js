@@ -8,13 +8,15 @@ import {
   FOCUS_PRESETS, BREAK_PRESET_MIN, fmtMinutes, focusStats, frameInterval, speedLabel, videoSeconds,
   flexScore, studyRanks,
 } from "./core.js";
+import { demoStart, demoState } from "./demo.js";
 import { TL, thumbnail, createPlayer, canExport, exportVideo } from "./timelapse.js";
 import { saveFrames, loadFrames, deleteFrames, allIds, keepStorage } from "./store.js";
 import { prefs, setPref, clearPrefs, noMotion, isDark, canFrame, isFramed, scrollY, scrollToTop, initScroll, setShore, reveal, haptic, celebrate, enableSheetDrag } from "./ui.js";
 import { Scene, PAINTINGS, skyArt, skyColor, preload } from "./scene.js";
 
 const KEY = "sarge.v1";
-const PERSONAL_KEY = KEY + ".personal";
+const DEMO_KEY = KEY + ".demo"; // Jordan's demo has a slot of its own, so it never touches a plan
+const PERSONAL_KEY = KEY + ".personal"; // older versions moved the plan here while the demo was open
 let savedRecordings = [];
 const developer = new URLSearchParams(location.search).get("dev") === "1";
 const TAGS = ["YouTube", "Phone", "Friends", "Games", "Other"];
@@ -27,24 +29,27 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
 /* ---------------- state ---------------- */
 
-const now = () => Date.now();
+const isDemo = () => S.state?.mode === "demo";
+// The demo runs on its own clock, so Calc is always five minutes away when it opens.
+const now = () => (isDemo() ? S.state.clock.demo + Date.now() - S.state.clock.real : Date.now());
 
-function load() {
+// What is saved under that name, or null.
+function load(key) {
   try {
-    const raw = localStorage.getItem(KEY);
-    if (raw) S.state = JSON.parse(raw);
-    if (S.state?.mode === "demo") {
-      // Only restore personal data from installations that previously ran the sample.
-      savedRecordings = S.state.timelapses || [];
-      S.state = JSON.parse(localStorage.getItem(PERSONAL_KEY) || "null");
-      if (S.state) {
-        const all = [...(S.state.timelapses || []), ...savedRecordings];
-        S.state.timelapses = [...new Map(all.map(t => [t.id, t])).values()];
+    let st = JSON.parse(localStorage.getItem(key));
+    if (key === KEY && st?.mode === "demo") {
+      // An older version was closed in the middle of its demo. Bring back the plan it moved aside.
+      savedRecordings = st.timelapses || [];
+      st = JSON.parse(localStorage.getItem(PERSONAL_KEY));
+      if (st) {
+        const all = [...(st.timelapses || []), ...savedRecordings];
+        st.timelapses = [...new Map(all.map(t => [t.id, t])).values()];
       }
     }
-    if (S.state) fillIn(S.state);
+    if (st) fillIn(st);
+    return st;
   } catch {
-    S.state = null;
+    return null;
   }
 }
 // Older saves (before the Focus tab) have no focus log or time-lapse list.
@@ -70,8 +75,8 @@ function save() {
   Study.settleStreak(S.state, now());
   S.state.study.day = dayKey(now());
   try {
-    localStorage.setItem(KEY, JSON.stringify(S.state));
-    if (S.state.mode === "real") localStorage.removeItem(PERSONAL_KEY);
+    localStorage.setItem(isDemo() ? DEMO_KEY : KEY, JSON.stringify(S.state));
+    if (!isDemo()) localStorage.removeItem(PERSONAL_KEY);
     return true;
   } catch {
     toast("Couldn't save on this device.");
@@ -92,6 +97,22 @@ function startReal(name, showTour) {
   save();
   scrollToTop();
   render();
+}
+
+// Jordan's Tuesday from the top. Whatever the camera filmed in an earlier run is kept.
+function freshDemo() {
+  const at = demoStart(Date.now());
+  const films = isDemo() ? S.state.timelapses : S.state ? [] : savedRecordings;
+  return { ...demoState(at), clock: { real: Date.now(), demo: at }, timelapses: films };
+}
+// The plan that was waiting on this device, if there is one. Anything filmed during the demo goes with it.
+function planAfterDemo() {
+  const films = S.state.timelapses;
+  localStorage.removeItem(DEMO_KEY);
+  const plan = load(KEY);
+  if (plan) plan.timelapses.unshift(...films);
+  else savedRecordings = films;
+  return plan;
 }
 
 const today = () => dayKey(now());
@@ -562,6 +583,9 @@ const ICONS = {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   check: '<path d="M20 6 9 17l-5-5"/>',
   block: '<circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/>',
+  play: '<path d="M8 5v14l11-7z"/>',
+  restart: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  back: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   wrench: '<path d="M14.5 6.5a4 4 0 0 1 5-1l-2.7 2.7 1.5 1.5L21 7a4 4 0 0 1-5.6 5L8 19.4A2 2 0 0 1 5.1 16.500l7.4-7.400a4 4 0 0 1 2-2.600z"/>',
 };
 const ico = (key) => `<span class="toggle-icon">${svg(ICONS[key])}</span>`;
@@ -604,6 +628,7 @@ function render() {
   if (!flooding) app.innerHTML = `
     <header class="top">
       <div class="brand">${LOGO}<span>Sarge</span><b class="top-title" aria-hidden="true">${PAGE_TITLES[S.tab]}</b></div>
+      ${isDemo() ? '<button class="demo-pill" data-sheet="settings">Demo</button>' : ""}
       <button class="icon-btn" data-sheet="settings" aria-label="Settings">${svg(GEAR)}</button>
     </header>
     <main class="screen">${views[S.tab]()}</main>
@@ -651,6 +676,7 @@ function welcome() {
       <label class="field">First name<input id="name-input" maxlength="30" autocomplete="given-name" placeholder="Your name" required></label>
       <label class="tour-opt"><input type="checkbox" id="show-tour"> Give me a quick tour</label>
       <button class="btn primary big" type="submit">Get started</button>
+      <button class="btn big" type="button" data-act="demo">Try Jordan’s demo</button>
       <p class="fine">Your plan is saved in this browser on this device.</p>
     </form>
   </main>`;
@@ -742,7 +768,7 @@ function todayView() {
   // The sky outside, unless the day has something to say: a storm when you're late, a summit once you're through.
   const art = live && !live.actualStart ? "storm" : list.length && !next ? "summit" : skyArt(t);
   return `
-    ${vista(art, `<p class="eyebrow">${d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
+    ${vista(art, `<p class="eyebrow">${d.toLocaleDateString("en-US", isDemo() ? { weekday: "long" } : { weekday: "long", month: "short", day: "numeric" })} · <span data-clock></span></p>
       <div class="today-heading"><h1>Today</h1>${rankLink(t)}</div>`,
       !list.length ? openDay(t) : next ? heroCard(next) : `<section class="hero done"><div class="hero-kicker">Schedule clear</div><h2>No more sessions today</h2><p>Check Plan to see what’s coming up.</p></section>`)}
     <button class="boat" data-boat=".95" data-sheet="wardrobe" aria-label="Choose a bear outfit">${BOAT(todayStats().mood)}</button>
@@ -1514,7 +1540,7 @@ function postSheet() {
 function squadRanks(t) {
   const st = S.state;
   const members = st.squad.members.map(m => {
-    if (m.you) return m;
+    if (m.you || st.squad.sample) return m;
     const log = st.focus.log.filter(f => f.partner === m.name || f.participants?.includes(m.name));
     return { ...m, weekMin: flexScore(log, t).totalMin };
   });
@@ -1539,7 +1565,7 @@ function squadView() {
     <label class="field">Friend’s name<input name="friend" maxlength="24" autocomplete="off" required></label>
     <button class="btn primary wide">Add to squad</button>
   </form>`;
-  const about = `<p class="vista-line">Study together using one timer on this device. Choose a friend in Focus or add them to a running study session.</p>`;
+  const about = `<p class="vista-line">${sq?.sample ? "A made-up squad, to show how it works. Nothing here is sent to anyone." : "Study together using one timer on this device. Choose a friend in Focus or add them to a running study session."}</p>`;
   if (!sq) return `${vista("moon", "<h1>Squad</h1>", `<section class="hero"><h2>Who’s studying with you?</h2>${about}</section>`)}<div class="one-col">${add}</div>`;
   const flexBoard = squadRanks(now());
   const posts = [...sq.posts].sort((a, b) => b.at - a.at);
@@ -1549,23 +1575,36 @@ function squadView() {
     <div class="two-col"><div>
     <section class="panel">
       <h2>FLEX · Last 7 days</h2>
-      <p class="muted board-note">Your total focus time and the time each friend studied with you on this device.</p>
+      <p class="muted board-note">${sq.sample ? "Most focus time wins. Solo and paired minutes count equally." : "Your total focus time and the time each friend studied with you on this device."}</p>
       <ol class="board" data-reveal>${flexBoard.map((m, i) => `<li style="--i:${i}" class="${m.you ? "you" : ""} ${m.top ? "champion" : ""}">
         <span class="rank">${m.minutes ? m.rank : "·"}</span><span class="avatar">${esc(m.name.charAt(0))}</span>
         <span class="who">${esc(m.name)}${m.you ? " (you)" : ""}${m.top ? crown + "<small>Top Studier</small>" : ""}</span>
         <b>${fmtMinutes(m.minutes)}</b></li>`).join("")}</ol>
     </section>
-    <details class="panel fold"><summary>Manage members<span>${sq.members.length}/${limit}</span></summary>
+    ${sq.sample ? startGapBoard(sq) : `<details class="panel fold"><summary>Manage members<span>${sq.members.length}/${limit}</span></summary>
       ${sq.members.filter(m => !m.you).map(m => `<div class="member"><span class="avatar">${esc(m.name.charAt(0))}</span><span>${esc(m.name)}</span>
         <button class="link" data-act="remove-member" data-name="${esc(m.name)}">Remove</button></div>`).join("")}
       ${sq.members.length < limit ? add : !access().has("squad") ? `<button class="btn wide" data-act="squad-limit">More members ${PRO}</button>` : ""}
-    </details>
+    </details>`}
     </div><div>
     ${result ? `<p class="group-result ${result.status}">${esc(latest.subject)} · ${result.status}${result.actor ? " · Ended by " + esc(result.actor) : ""}</p>` : ""}
     <div class="section-head"><h2>Squad board</h2><button class="link" data-act="post-open" data-type="pairup">+ Add post</button></div>
     <p class="muted">Posts are visible on this device only.</p>
     ${posts.length ? `<div class="posts">${posts.map(post => postCard(post)).join("")}</div>` : ""}
+    ${sq.sample ? `<section class="panel" data-reveal><h2>Squad alerts</h2>
+      <ul class="feed">${sq.feed.map(f => `<li><span class="avatar">${esc(f.who.charAt(0))}</span><p><b>${esc(f.who)}</b> ${esc(f.text)}</p><time>${esc(f.ago)}</time></li>`).join("")}</ul></section>` : ""}
     </div></div>`;
+}
+
+// Who starts closest to the plan. Only the demo's squad has it: friends who share this device have no start times of their own.
+function startGapBoard(sq) {
+  const me = { avgGap: weeklyReport(S.state.history, now()).avgStartGap, streak: S.state.study.streak.days };
+  const rows = sq.members.map(m => m.you ? { ...m, ...me } : m).sort((a, b) => a.avgGap - b.avgGap);
+  return `<section class="panel"><h2>Lowest start gap this week</h2>
+    <ol class="board" data-reveal>${rows.map((m, i) => `<li style="--i:${i}" class="${m.you ? "you" : ""}">
+      <span class="rank">${i + 1}</span><span class="avatar">${esc(m.name.charAt(0))}</span>
+      <span class="who">${esc(m.name)}${m.you ? " (you)" : ""}${m.streak ? `<small>${m.streak}-day streak</small>` : ""}</span>
+      <b>${m.avgGap} min</b></li>`).join("")}</ol></section>`;
 }
 
 /* ---------------- sheets ---------------- */
@@ -1799,9 +1838,16 @@ function settingsPage() {
   const st = S.state;
   const w = st?.window;
   const pro = st && access().tier === "pro";
+  const demo = isDemo();
+  const plan = demo && load(KEY);
   return `
     ${st ? `<div class="profile-card"><span class="avatar">${esc(st.profile.name.charAt(0))}</span><div><b>${esc(st.profile.name)}</b><span>${pro ? "Pro" : "Free"} plan</span></div>
       ${pro ? "" : '<button class="btn small" data-act="pro-info">See Pro</button>'}</div>` : ""}
+
+    ${demo ? `<section class="set-group"><h3>Jordan’s demo</h3><div class="set-list">
+      <button class="set-row" data-act="demo">${ico("restart")}<span class="set-text"><b>Start over</b><span>Back to 5:55 PM. Calc starts at 6:00</span></span><span class="chev">›</span></button>
+      <button class="set-row" data-act="demo-leave">${ico("back")}<span class="set-text"><b>${plan ? `Back to ${esc(plan.profile.name)}’s plan` : "Leave the demo"}</b><span>${plan ? "Right where you left it" : "Start a plan of your own"}</span></span><span class="chev">›</span></button>
+    </div><p class="set-note">Jordan and his squad are made up.${plan ? " Nothing you do here changes your own plan." : ""}</p></section>` : ""}
 
     ${st ? `<section class="set-group"><h3>Study</h3><div class="set-list">
       <button class="set-row" data-sheet="preferences" data-from="settings">${ico("clock")}<span class="set-text"><b>Study settings</b><span>${hourLabel(w.startH, w.startM)} to ${hourLabel(w.endH, w.endM)} · Reminders ${st.study.reminders ? "on" : "off"}${Study.hardEnabled(st, now()) ? " · Hard Mode on" : ""}</span></span><span class="chev">›</span></button>
@@ -1831,15 +1877,16 @@ function settingsPage() {
 
     ${st ? `<section class="set-group"><h3>Help</h3><div class="set-list">
       <button class="set-row" data-act="tour-start">${ico("tour")}<span class="set-text"><b>Take the quick tour</b></span><span class="chev">›</span></button>
+      ${demo ? "" : `<button class="set-row" data-act="demo">${ico("play")}<span class="set-text"><b>Try Jordan’s demo</b><span>A sample student’s Tuesday. Your own plan is kept</span></span><span class="chev">›</span></button>`}
     </div><p class="set-note">Your data stays in this browser. Keep Sarge open for scheduled sessions and reminders.</p></section>` : ""}
 
-    <section class="set-group"><h3>Your data</h3><div class="set-list">
+    ${demo ? "" : `<section class="set-group"><h3>Your data</h3><div class="set-list">
       ${st ? `<button class="set-row" data-act="export-data">${ico("download")}<span class="set-text"><b>Download a backup</b><span>Your plan and history. Time-lapses stay here</span></span><span class="chev">›</span></button>` : ""}
       ${S.restore ? `<div class="confirm-row"><p>${st ? `Replace the plan on this device with ${esc(S.restore.profile.name)}’s backup?` : `Load ${esc(S.restore.profile.name)}’s plan on this device?`}</p><div><button class="btn" data-act="restore-no">Cancel</button><button class="btn primary" data-act="restore-yes">${st ? "Replace" : "Load"}</button></div></div>`
         : `<label class="set-row">${ico("upload")}<span class="set-text"><b>Restore a backup</b><span>Open one saved from this or another device</span></span><span class="chev">›</span><input type="file" id="restore-file" class="offscreen" accept="application/json,.json"></label>`}
       ${!st ? "" : S.confirmReset ? `<div class="confirm-row danger"><p>Erase your plan, history, settings and time-lapses from this device? You can’t undo this.</p><div><button class="btn" data-act="reset-cancel">Keep them</button><button class="btn primary" data-act="reset-all">Erase</button></div></div>`
         : `<button class="set-row danger" data-act="reset-ask">${ico("trash")}<span class="set-text"><b>Erase everything</b><span>Clears Sarge on this device and starts over</span></span></button>`}
-    </div></section>
+    </div></section>`}
 
     ${developer && st ? `<section class="set-group"><h3>Developer options</h3><div class="set-list">
       <button class="set-row" data-act="tier">${ico("wrench")}<span class="set-text"><b>Switch to ${pro ? "Free" : "Pro"}</b></span></button>
@@ -1857,15 +1904,17 @@ const isClean = (value, key) => {
   if (Array.isArray(value)) return value.every((v) => isClean(v, key));
   return !value || typeof value !== "object" || Object.entries(value).every(([k, v]) => isClean(v, k));
 };
-// Swap in a restored plan, or nothing at all, which leads back to the welcome screen.
+// Swap in another plan: a backup, Jordan's demo, or nothing at all, which leads back to the welcome screen.
 function startOver(state, message) {
   Object.assign(S, { state, tab: "today", sheet: null, sessionOpen: null, restore: null, confirmReset: false });
-  for (const id of ["app", "session", "focus"]) document.getElementById(id).replaceChildren();
-  document.body.classList.remove("in-session");
   if (state) save();
+  else {
+    for (const id of ["app", "session", "focus"]) document.getElementById(id).replaceChildren();
+    document.body.classList.remove("in-session");
+  }
   scrollToTop();
   render();
-  toast(message);
+  if (message) toast(message);
 }
 function readBackup(raw) {
   let file;
@@ -1918,14 +1967,16 @@ function commitSheet() {
     </form>`;
 }
 
+// The demo has a squad to tell, so its third step warns that they will hear about it.
 function ladderTitle(rung) {
-  return voice()[rung.key];
+  return rung.key === "squad" && S.state.squad?.sample ? "Your Squad will know." : voice()[rung.key];
 }
 
 function ladderSheet({ rung, id }) {
   const s = S.state.sessions.find((x) => x.id === id);
   const left = s ? Math.max(0, Math.ceil((sessionEnd(s) - now()) / MIN)) : 0;
-  const rungDots = `<div class="rungs">${["Pause", "Reason", "Confirm", "Lock"].map((n, i) => `<span class="${i + 1 <= rung.level ? "on" : ""}">${n}</span>`).join("")}</div>`;
+  const told = S.state.squad?.sample && studyMates().map((m) => m.name);
+  const rungDots = `<div class="rungs">${["Pause", "Reason", told ? "Squad" : "Confirm", "Lock"].map((n, i) => `<span class="${i + 1 <= rung.level ? "on" : ""}">${n}</span>`).join("")}</div>`;
   if (rung.key === "nudge") {
     return `${rungDots}<p class="big-copy">${committedDay(s.start) ? `You signed this plan on ${new Date(S.state.commitment.signedAt).toLocaleDateString("en-US", { weekday: "long" })}.` : "You planned this."} ${left} minutes left.</p>
       <button class="btn primary wide" data-act="stay">Keep going</button>
@@ -1936,6 +1987,13 @@ function ladderSheet({ rung, id }) {
       <div class="chips">${TAGS.map((g) => `<button class="chip ${S.reason === g ? "on" : ""}" data-act="reason" data-tag="${g}">${g}</button>`).join("")}</div>
       <button class="btn primary wide" data-act="stay">Keep going</button>
       <button class="hold ${S.reason ? "" : "disabled"}" data-hold="${id}" ${S.reason ? "" : "disabled"}><i></i><span>${S.reason ? "Hold to quit" : "Pick a reason first"}</span></button>`;
+  }
+  if (rung.key === "squad" && told) {
+    return `${rungDots}<p class="big-copy">If you quit now, they’ll see this:</p>
+      <p class="alert-preview"><b>${esc(S.state.profile.name)}</b> ${esc(quitLine(s))}</p>
+      <p class="muted">Goes to ${esc(told.slice(0, -1).join(", "))} and ${esc(told.at(-1))}. They’re made up, so nothing is sent.</p>
+      <button class="btn primary wide" data-act="stay">Keep studying</button>
+      <button class="btn ghost wide" data-act="bail" data-id="${id}">Quit and tell my Squad</button>`;
   }
   if (rung.key === "squad") {
     return `${rungDots}<p class="big-copy">End this session?</p>
@@ -2022,6 +2080,7 @@ function failGroup(s, actor) {
   render();
 }
 
+const quitLine = (s) => `quit ${s.subject} ${Math.max(1, Math.round((now() - (s.actualStart || s.start)) / MIN))} min in.`;
 function bail(id, unlockedApp) {
   const t = now();
   const s = S.state.sessions.find((x) => x.id === id);
@@ -2037,7 +2096,7 @@ function bail(id, unlockedApp) {
   }
   S.state.ladder.level = 3;
   S.state.ladder.lastBailAt = t;
-  if (S.state.squad) S.state.squad.feed.unshift({ who: S.state.profile.name, text: `quit ${s.subject} ${Math.max(1, Math.round((t - (s.actualStart || s.start)) / MIN))} min in.`, ago: "now" });
+  if (S.state.squad) S.state.squad.feed.unshift({ who: S.state.profile.name, text: quitLine(s), ago: "now" });
   S.sessionOpen = null;
   S.sheet = null;
   if (s.actualStart) requestOutcome(s, Math.round((t - s.actualStart) / MIN));
@@ -2181,6 +2240,16 @@ document.addEventListener("click", (e) => {
       save();
       render();
       return toast(`Plan changed to ${access().tier}`);
+    case "demo":
+      if (st && !isDemo() && (st.focus.active || st.sessions.some((x) => x.status === "live"))) return toast("Finish your session first, then open the demo.");
+      stopFocusHard();
+      return startOver(freshDemo(), "It’s Tuesday, 5:55 PM. Calc starts itself at 6:00.");
+    case "demo-leave": {
+      stopFocusHard();
+      const plan = planAfterDemo();
+      startOver(plan, plan && "Back to your own plan.");
+      return tick();
+    }
     case "tour-start":
     case "tour-next":
     case "tour-back": {
@@ -2235,7 +2304,7 @@ document.addEventListener("click", (e) => {
       stopFocusHard();
       savedRecordings = [];
       allIds().then((ids) => ids.forEach((k) => deleteFrames(k).catch(() => {}))).catch(() => {});
-      for (const key of [KEY, PERSONAL_KEY]) localStorage.removeItem(key);
+      for (const key of [KEY, DEMO_KEY, PERSONAL_KEY]) localStorage.removeItem(key);
       clearPrefs();
       return startOver(null, "Everything is erased.");
     case "early":
@@ -2626,7 +2695,12 @@ function toast(msg) {
 
 /* ---------------- boot ---------------- */
 
-load();
+S.state = load(DEMO_KEY) || load(KEY);
+// A demo from hours ago has run past Calc. Go back to the plan on this device, or start the demo over if there is none.
+if (isDemo() && Date.now() - S.state.clock.real > 3 * 60 * MIN) {
+  S.state = planAfterDemo() || freshDemo();
+  save();
+}
 // A session that's running stays on screen after a reload or reopening the app.
 S.sessionOpen = S.state?.sessions.find((s) => s.status === "live")?.id || null;
 // A focus block survives a reload too, but the camera doesn't: its frames were only in memory.
@@ -2638,7 +2712,7 @@ if (fa0) {
 // Clean up frames whose time-lapse was deleted or lost with an old save.
 if (S.state && "indexedDB" in window) {
   allIds().then((ids) => {
-    const keep = new Set(S.state.timelapses.map((x) => x.id));
+    const keep = new Set([KEY, DEMO_KEY].flatMap((key) => load(key)?.timelapses || []).map((x) => x.id));
     ids.filter((k) => !keep.has(k)).forEach((k) => deleteFrames(k).catch(() => {}));
   }).catch(() => {});
 }

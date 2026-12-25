@@ -18,6 +18,7 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 | Escalation Ladder | Quitting climbs: a nudge, then friction (pick a reason, hold 5 seconds), then a final confirmation, then a 24-hour lockdown on quitting. |
 | Progress | Weekly average start gap, on-time rate, minutes lost, start gap by day, top distractions. |
 | Squad | Add study partners by name and use a shared timer on one device. |
+| Jordan's demo | A sample student's Tuesday with a made-up squad, on its own clock. It has its own storage, so your plan is never touched. See [Jordan's demo](#jordans-demo). |
 | Focus Timer | Its own tab. Pick a subject and 25, 50, 90 minutes or open-ended. Pause, resume, and a 10 minute break with a chime. Ending a timed block early gets a nudge. Leaving Sarge mid-block is logged ("Left Sarge 2 times · 3:10 away"). Planned sessions count toward focus time too. |
 | Focus stats | Minutes today, day streak, minutes this week, a 7-day bar chart, and where the time went by subject. |
 | Time-lapse | Prop the phone up and Sarge films your desk with the camera, one frame every few seconds. It sizes the gap so any block becomes a 15 to 30 second video (50 min = a frame every 3.5 s, about 105x). Open-ended blocks start at 1 frame a second and thin out as they grow. Works in free focus blocks and in planned sessions ("Time-lapse" after you check in). |
@@ -30,6 +31,7 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 - It's an offline web app installed to the iPhone Home Screen, not an App Store app.
 - The Escalation Ladder works inside Sarge. Locking other apps needs Apple's Screen Time tools, which only a native iPhone app can use.
 - Squad posts and member names stay on this device. FLEX counts time recorded here. Sarge does not sync with another phone.
+- The squad in Jordan's demo is made up, and the app says so. Squad alerts and start gaps for friends only exist there, because real ones need online accounts.
 - Sessions start while Sarge is open. Background reminders need the native app.
 - Scheduling is rule-based and runs on the phone (no internet needed). An AI planner can come later.
 - Time-lapses need the camera, so they need HTTPS (GitHub Pages is fine) and camera permission. iPhone stops the camera when the screen locks or you switch apps, so Sarge keeps the screen awake while recording (iOS 16.4 or newer) and skips frames while you're away.
@@ -72,7 +74,7 @@ Every tab opens on a real landscape painting that moves: lakes ripple, clouds dr
 
 **Settings:** study hours, reminders, breathing pause, Hard Mode, daily limit, focus length, theme (Auto, Light, Dark), scenery (Auto or any painting), motion (Auto, Full, Reduced), Sergeant voice (Plain, Coach, Drill, which changes what Sarge says when you try to quit or start late), sounds, haptics, backup download and restore, and erase everything.
 
-**Laptop:** a side rail and two-column screens. **Phone on its side:** the timer sits next to the controls. **Presenter mode** (press **P**, or Settings) shows Sarge inside a phone frame next to the tagline, for projecting at ICDC. It shows the plan saved in that browser, so add a few tasks before you present.
+**Laptop:** a side rail and two-column screens. **Phone on its side:** the timer sits next to the controls. **Presenter mode** (press **P**, or Settings) shows Sarge inside a phone frame next to the tagline, for projecting at ICDC. It shows whatever is open in that browser: open Jordan's demo first, or add a few tasks of your own.
 
 ## Getting started
 
@@ -89,6 +91,23 @@ Enter your first name and tap **Get started**. Select **Give me a quick tour** f
 2. Tap **Share → Add to Home Screen**.
 3. Open Sarge from the Home Screen once while online, so it saves itself for offline use.
 4. Turn on airplane mode and open it again to check. It should load normally.
+
+## Jordan's demo
+
+Tap **Try Jordan’s demo** on the first screen, or in **Settings → Help** if you already have a plan. Your plan stays where it is. The demo has its own save, and a **Demo** button sits at the top until you leave.
+
+It's Jordan's Tuesday from the pitch script, on its own clock starting at **5:55 PM**:
+
+- 3:30 Chem lab: on time
+- 4:45 History: 12 minute slip
+- 6:00 Calc: counting down from 5:00, then it starts on its own
+- Progress: 6 minute average start gap
+- Honest Estimates: Bio runs 30% longer, so a 50 minute chapter gets 65
+- Squad: Jordan is second behind Maya. Quit Calc and the third step shows the alert the squad would get
+
+Tap **Demo** to start over at 5:55 or to go back to your own plan. Come back more than three hours later and Sarge opens your own plan again, or a fresh demo if you don't have one.
+
+On pitch day: airplane mode, Do Not Disturb, brightness up, auto-lock off. Calc starts itself five minutes after the demo opens, so tap **Demo → Start over** about a minute before you hold up the phone, not before the talk.
 
 ## Run it on a computer
 
@@ -111,6 +130,7 @@ index.html             app shell, iPhone meta tags
 css/app.css            all styles (light, dark, laptop, presenter mode)
 fonts/                 Lexend, self-hosted so it works offline
 js/core.js             scheduling, slips, honest estimates, ladder, report (pure logic, tested)
+js/demo.js             Jordan's demo Tuesday
 js/study.js            rituals, streaks, entitlements and shared sessions
 js/receipt.js          bear artwork and shareable receipts
 js/unlock.js           printable QR codes and local scanning
