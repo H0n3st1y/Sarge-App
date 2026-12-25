@@ -411,6 +411,8 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .tab-indicator { position: absolute; inset: 0; z-index: -1; background: var(--soft); border-radius: 20px; }
 .tab span:not(.tab-indicator) { white-space: nowrap; }
 .rail-foot { display: none; }
+/* The page fades out behind the bar, so half a line of text never shows below it. */
+#app:has(.tabbar)::after { content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: calc(var(--bottom) + 104px); z-index: 9; background: linear-gradient(transparent, var(--bg) 78%); pointer-events: none; }
 
 /* ---------------- Full-screen session: always lights-out, like Opal ---------------- */
 #session:empty, #focus:empty { display: none; }
@@ -918,6 +920,7 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   }
   html:not(.framed) .tab { grid-auto-flow: column; justify-content: start; gap: 12px; padding: 12px 14px; min-height: 48px; font-size: 14.5px; letter-spacing: -0.01em; border-radius: 16px; }
   html:not(.framed) .tab-indicator { border-radius: 16px; }
+  html:not(.framed) #app::after { display: none; }
   html:not(.framed) .rail-foot { display: grid; position: absolute; left: 10px; right: 10px; bottom: 10px; gap: 2px; text-align: left; border: 1px dashed var(--line-2); background: transparent; border-radius: 16px; padding: 12px 14px; color: var(--muted); font-size: 12.5px; }
   html:not(.framed) .rail-foot b { color: var(--text); font-size: 14px; display: flex; align-items: center; justify-content: space-between; }
   html:not(.framed) .rail-foot:hover { border-color: var(--green-2); color: var(--text); }
