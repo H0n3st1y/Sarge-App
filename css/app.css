@@ -923,6 +923,20 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   .timeline .row:has(.pill) .row-main strong { padding-right: 0; min-height: 0; }
 }
 
+/* Keep mobile actions near the fold. Content can still grow for long task names. */
+@media (max-width: 959px) {
+  .vista, .vista.tall {
+    min-height: clamp(194px, calc(var(--still) * .42 - 64px - var(--top)), 330px);
+    padding-bottom: 32px;
+    margin-bottom: 20px;
+  }
+  .vista-main { padding-top: 24px; }
+  .screen:has(> .boat) .vista { padding-bottom: 42px; }
+  .boat { width: 84px; }
+  .hero-big span { font-size: clamp(44px, 13vw, 56px); }
+  .hero-kicker { overflow-wrap: anywhere; }
+  .welcome .vista { min-height: calc(var(--still) * .45); padding-bottom: 80px; margin-bottom: 18px; }
+}
 /* ---------------- Phone on its side: the time on the left, controls on the right ---------------- */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 959px) {
   :root { --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px); }
@@ -995,8 +1009,6 @@ html.framed .stage {
 }
 html.framed .stage-mark { width: 64px; height: 64px; }
 html.framed .stage-mark path:nth-child(1) { stroke: #a3cc93; } html.framed .stage-mark path:nth-child(2) { stroke: #7d9b76; } html.framed .stage-mark path:nth-child(3) { stroke: #457d58; }
-html.framed .stage-kicker { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; color: #a3cc93; display: flex; align-items: center; gap: 8px; }
-html.framed .stage-kicker::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #e5534b; animation: blink 1.4s infinite; }
 html.framed .stage-line { text-wrap: balance; font-size: clamp(22px, 2.6vw, 40px); line-height: 1.12; letter-spacing: -0.04em; font-weight: 500; color: #f6f6e9b3; }
 html.framed .stage-line b { color: var(--cream); font-weight: 650; }
 @media (max-width: 1100px) { html.framed .stage { display: none; } }

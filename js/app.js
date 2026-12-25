@@ -2275,7 +2275,8 @@ document.addEventListener("click", (e) => {
     case "jump-day":
       return document.getElementById(`day-${el.dataset.day}`)?.scrollIntoView({ behavior: noMotion() ? "auto" : "smooth", block: "start" });
     case "export-data": {
-      const { timelapses, ...plan } = st;
+      const plan = { ...st };
+      delete plan.timelapses; // Backups exclude recordings. Keep the live list intact.
       const file = { app: "Sarge", exportedAt: new Date(now()).toISOString(), state: plan };
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2)], { type: "application/json" }));
