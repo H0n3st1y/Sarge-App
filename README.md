@@ -20,7 +20,7 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 | Squad | Add study partners by name and use a shared timer on one device. |
 | Focus Timer | Its own tab. Pick a subject and 25, 50, 90 minutes or open-ended. Pause, resume, and a 10 minute break with a chime. Ending a timed block early gets a nudge. Leaving Sarge mid-block is logged ("Left Sarge 2 times · 3:10 away"). Planned sessions count toward focus time too. |
 | Focus stats | Minutes today, day streak, minutes this week, a 7-day bar chart, and where the time went by subject. |
-| Time-lapse | Prop the phone up and Sarge films your desk with the camera, one frame every few seconds. It sizes the gap so any block becomes a 15 to 30 second video (50 min = a frame every 3.5 s, about 105x). Open-ended blocks start at 1 frame a second and thin out as they grow. Works in free focus blocks and in planned sessions ("Record a time-lapse" after you check in). |
+| Time-lapse | Prop the phone up and Sarge films your desk with the camera, one frame every few seconds. It sizes the gap so any block becomes a 15 to 30 second video (50 min = a frame every 3.5 s, about 105x). Open-ended blocks start at 1 frame a second and thin out as they grow. Works in free focus blocks and in planned sessions ("Time-lapse" after you check in). |
 | Pair up | Choose a partner in Focus or join a scheduled block on the same device. |
 | Squad posts | Share study time, invite someone to pair up, or share a paired block. FLEX recognizes the Top Studier by focused minutes over the last seven days. Solo and paired minutes count equally and ties share the title. |
 | Time-lapse video | Plays back in the app with Sarge's timer, logo and progress rail burned in, plus a closing card ("50 min · Calc · focused with Sarge"). "Make video file" exports an MP4 (WebM on browsers without MP4) to share or save. Quitting a session throws its time-lapse away: you only keep the ones you earned. |
@@ -36,6 +36,43 @@ Built by Anghelo Araujo Lazaro and Milan Joby, Nashua High School South (DECA IC
 - Frames stay in memory until the block ends. Closing Sarge mid-block keeps the timer but loses that block's time-lapse.
 - Making a video file runs in real time: a 30 second time-lapse takes about 30 seconds. Keep Sarge open while it works.
 - Time-lapses are saved on the phone only (roughly 20 to 40 MB each, depending on the scene). Delete old ones from the Focus tab.
+
+## Design ("Field Manual", December 2026)
+
+Every tab opens on a real landscape painting that moves: lakes ripple, clouds drift, waterfalls fall, the northern lights sway. A study block covers the screen and slowly fills with water while the bear rides up in its boat. The rest matches the Sarge brand kit: Lexend, cream paper, deep green, mint, and the three-chevron mark. It borrows from real apps:
+
+| From | What Sarge took |
+|---|---|
+| [Opal](https://screensdesign.com/apps/opal-screen-time-control/?vs=132825) ([Apple Design Awards 2025](https://developer.apple.com/design/awards/2025/) finalist) | Study blocks are dark, the countdown is the biggest thing on screen, and quitting takes a long press |
+| [Tide Guide](https://apple.com/ca/newsroom/2026/06/apple-reveals-winners-of-the-2026-apple-design-awards) (Apple Design Award 2026, Visuals and Graphics) | [Colors that follow the sky](https://apps.apple.com/us/iphone/story/id1896567319): Today shows a sunrise, a lake, a dusk or the northern lights, depending on the hour and the season |
+| [Calm](https://screensdesign.com/showcase/calm) and [Portal](https://apps.apple.com/ch/app/id1436994560?l=de) | The whole background is a scene, and you can pick your own |
+| [DropTimer](https://apps.apple.com/app/id6761607401) | Water that rises as the session goes on |
+| [Structured](https://apps.apple.com/app/structured-daily-planner/id1499198946) (App Store Editors' Choice) | Today and Plan show the day as a vertical timeline with connected nodes |
+| [Oura](https://9to5google.com/2025/10/20/oura-app-redesign/) (2025 redesign) | Today leads with the one thing that matters now, and the scene shows your state: a storm when you're late, a summit when the day is done |
+| [Gentler Streak](https://developer.apple.com/news/?id=3m0ht22s) | A mascot used lightly: the pixel bear in its boat, on empty screens and after a finished block |
+
+**The paintings.** All ten are in the public domain, shared by the two museums as open access. Settings has a page about them.
+
+| In the app | Painting | Where it hangs |
+|---|---|---|
+| Lake (Today, by day) | John Frederick Kensett, *Lake George*, 1869 | [The Met](https://www.metmuseum.org/art/collection/search/11311) |
+| Sunrise (early morning, a finished day) | Albert Bierstadt, *Sunrise on the Matterhorn*, after 1875 | [The Met](https://www.metmuseum.org/art/collection/search/10158) |
+| Dusk (evening) | Sanford Robinson Gifford, *Whiteface Mountain from Lake Placid*, 1866 | [Smithsonian American Art Museum](https://americanart.si.edu/collections/search/artwork/?id=9005) |
+| Aurora (night) | Frederic Edwin Church, *Aurora Borealis*, 1865 | [Smithsonian American Art Museum](https://americanart.si.edu/collections/search/artwork/?id=4806) |
+| Sierra (study blocks) | Albert Bierstadt, *Among the Sierra Nevada, California*, 1868 | [Smithsonian American Art Museum](https://americanart.si.edu/collections/search/artwork/?id=2059) |
+| Storm (late) | Martin Johnson Heade, *Approaching Thunder Storm*, 1859 | [The Met](https://www.metmuseum.org/art/collection/search/11050) |
+| Pond (breaks and pauses) | Abbott Handerson Thayer, *Dublin Pond, New Hampshire*, 1894 | [Smithsonian American Art Museum](https://americanart.si.edu/collections/search/artwork/?id=23930) |
+| River bend (Plan) | Thomas Cole, *The Oxbow*, 1836 | [The Met](https://www.metmuseum.org/art/collection/search/10497) |
+| Yosemite (Focus) | Albert Bierstadt, *Merced River, Yosemite Valley*, 1866 | [The Met](https://www.metmuseum.org/art/collection/search/10150) |
+| Moon (Squad) | Caspar David Friedrich, *Two Men Contemplating the Moon*, about 1825 to 1830 | [The Met](https://www.metmuseum.org/art/collection/search/438417) |
+
+**Motion:** taps leave rings on the water, and the next painting spreads from your finger like ink. Screens rise in, the large title collapses into the top bar on scroll, charts grow and numbers count up as they come into view, popups slide up with a spring and can be dragged down to close. Everything respects Reduce Motion, which shows still pictures instead.
+
+**Speed:** the scenery is one shader on one canvas. It draws 30 frames a second when nothing happens, stops when you scroll past it or leave the app, and lowers its own resolution if a phone can't keep up. Without WebGL 2 the same paintings stand still.
+
+**Settings:** study hours, reminders, breathing pause, Hard Mode, daily limit, focus length, theme (Auto, Light, Dark), scenery (Auto or any painting), motion (Auto, Full, Reduced), Sergeant voice (Plain, Coach, Drill, which changes what Sarge says when you try to quit or start late), sounds, haptics, backup download and restore, and erase everything.
+
+**Laptop:** a side rail and two-column screens. **Phone on its side:** the timer sits next to the controls. **Presenter mode** (press **P**, or Settings) shows Sarge inside a phone frame next to the tagline, for projecting at ICDC. It shows the plan saved in that browser, so add a few tasks before you present.
 
 ## Getting started
 
@@ -71,16 +108,20 @@ npm test
 
 ```
 index.html             app shell, iPhone meta tags
-css/app.css            all styles (light and dark)
+css/app.css            all styles (light, dark, laptop, presenter mode)
+fonts/                 Lexend, self-hosted so it works offline
 js/core.js             scheduling, slips, honest estimates, ladder, report (pure logic, tested)
 js/study.js            rituals, streaks, entitlements and shared sessions
 js/receipt.js          bear artwork and shareable receipts
 js/unlock.js           printable QR codes and local scanning
 js/app.js              screens and interactions
-sw.js                  offline support (network first, saved copy when offline)
+js/ui.js               settings, theme, motion, scroll effects, haptics, confetti, presenter frame
+js/scene.js            the paintings and the water behind every screen
+art/                   ten paintings, a small motion map for each (red and green: drift, blue: water), and thumbs.webp for buttons
+sw.js                  offline support (network first, saved copy when offline; paintings are downloaded once)
 manifest.webmanifest   Home Screen app settings
 icons/                 app icons
-test/core.test.js      tests
+test/                  tests
 serve.js               local preview server
 ```
 
