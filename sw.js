@@ -1,6 +1,6 @@
 // Offline support. Online: always fetch the newest files and refresh the saved copy.
 // Serve the saved copy offline.
-const VERSION = "sarge-v13";
+const VERSION = "sarge-v14";
 // The paintings are 2.6 MB together and never change, so each one is downloaded once and kept through updates.
 // The app fetches them in the background, and installing never waits for them. Replacing one? Raise this number.
 const ART = "sarge-art-1";
@@ -29,8 +29,8 @@ const FILES = [
   "icons/icon-512.png",
 ];
 
-// GitHub Pages lets a browser keep every file for 10 minutes without asking. So always ask: a phone that had Sarge open
-// just before an update would otherwise get the old one again, or half of each in its offline copy.
+// GitHub Pages lets a browser keep every file for 10 minutes without asking. Right after an update that would show the old
+// version again, or a mix of old and new files. So the worker always asks, and the page always has to ask the worker.
 const fresh = (file) => new Request(file, { cache: "reload" });
 
 self.addEventListener("install", (event) => {
@@ -52,20 +52,25 @@ async function painting(req) {
   return res;
 }
 
+async function newest(req) {
+  // Asks by address: handed the page's own request, Chrome can answer with the index.html it kept.
+  const res = await fetch(req.url, { cache: "no-cache" }); // costs nothing extra when a file is still the same
+  const headers = new Headers(res.headers);
+  headers.set("cache-control", "no-cache"); // or a tab opened again would use its old files with a new page
+  const file = new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+  if (res.ok) {
+    const copy = file.clone();
+    caches.open(VERSION).then((c) => c.put(req, copy));
+  }
+  return file;
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   const { origin, pathname } = new URL(req.url);
   if (req.method !== "GET" || origin !== self.location.origin) return;
   if (pathname.includes("/art/")) return event.respondWith(painting(req));
   event.respondWith(
-    fetch(req, { cache: "no-cache" }) // costs nothing extra when a file is still the same
-      .then((res) => {
-        if (res.ok) {
-          const copy = res.clone();
-          caches.open(VERSION).then((c) => c.put(req, copy));
-        }
-        return res;
-      })
-      .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match("index.html"))),
+    newest(req).catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match("index.html"))),
   );
 });

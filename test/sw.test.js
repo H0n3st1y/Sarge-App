@@ -16,9 +16,12 @@ function browser() {
   class PageRequest extends Request {
     constructor(req, init) { super(req.url ? req : new URL(req, HOME), init); }
   }
-  const fetch = async (req, { cache = req.cache } = {}) => {
+  const fetch = async (req, { cache = req.cache ?? "default" } = {}) => {
     if (!state.online) throw new TypeError("No internet");
-    return new Response(`${cache === "default" ? "old" : "new"} ${at(req).slice(HOME.length)}`);
+    // Chrome looks up the page itself while the worker is still waking up. Passing its request on returns that answer.
+    const kept = cache === "default" || req.isPage;
+    const headers = { "cache-control": "max-age=600" };
+    return new Response(`${kept ? "old" : "new"} ${at(req).slice(HOME.length)}`, { headers });
   };
   const caches = {
     async open(name) {
@@ -35,16 +38,24 @@ function browser() {
     match: async (req) => [...stores.values()].map((store) => store.get(at(req))).find(Boolean)?.clone(),
   };
   const self = { location: new URL(HOME), clients: { claim() {} }, skipWaiting() {}, addEventListener: (type, fn) => { listeners[type] = fn; } };
-  vm.runInNewContext(code, { self, caches, fetch, URL, Request: PageRequest });
+  vm.runInNewContext(code, { self, caches, fetch, URL, Headers, Response, Request: PageRequest });
   const send = (type, more) => new Promise((done) => listeners[type]({ ...more, waitUntil: done, respondWith: done }));
-  return { state, stores, send, get: async (path) => (await send("fetch", { request: new PageRequest(path) })).text() };
+  const ask = (path, isPage = false) => send("fetch", { request: Object.assign(new PageRequest(path), { isPage }) });
+  return { state, stores, send, ask, get: async (...file) => (await ask(...file)).text() };
 }
 
 test("right after an update, the page gets the new files", async () => {
   const { send, get } = browser();
   await send("install");
-  assert.equal(await get("index.html"), "new index.html");
+  assert.equal(await get("index.html", true), "new index.html");
   assert.equal(await get("js/app.js"), "new js/app.js");
+});
+
+test("a tab opened again asks for every file again, so old and new never mix", async () => {
+  const { ask } = browser();
+  for (const file of ["index.html", "css/app.css", "js/app.js"]) {
+    assert.equal((await ask(file)).headers.get("cache-control"), "no-cache");
+  }
 });
 
 test("an update saves only new files, so Sarge still opens with no internet", async () => {
