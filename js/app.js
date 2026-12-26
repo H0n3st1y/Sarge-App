@@ -489,6 +489,14 @@ function scenery() {
     // With a timer in the middle, only the heading and the timer need a calm patch. Without one, all of the words do.
     const timer = $(".tide", layer);
     const end = (el) => el.offsetTop + el.offsetHeight;
+    // Keep the boat below the check-in button, even when the task title wraps.
+    if (layer.classList.contains("late") && !isFramed()) {
+      const boat = $(".boat", layer);
+      const clear = end($('[data-act="checkin"]', layer)) + boat.offsetHeight + 10;
+      const level = 1 - clear / want.view;
+      boat.style.visibility = level < .04 ? "hidden" : "";
+      if (level >= .04) want.level = Math.min(want.level, level);
+    }
     const heading = $("h1", layer) || $(".eyebrow", layer);
     want.title = end(timer ? heading : [...layer.children].filter((el) => !el.matches(".boat")).at(-1));
     const roof = $(".breath b", layer) || heading; // high water leaves room for the boat below these words
@@ -2266,7 +2274,8 @@ document.addEventListener("click", (e) => {
     case "demo":
       if (st && !isDemo() && (st.focus.active || st.sessions.some((x) => x.status === "live"))) return toast("Finish your session first, then open the demo.");
       stopFocusHard();
-      return startOver(freshDemo(), "Calc starts at 6:00 PM.");
+      // Today already shows the start time. A second notice covers the invite on phones.
+      return startOver(freshDemo(), (isWide() || isFramed()) && "Calc starts at 6:00 PM.");
     case "demo-leave": {
       stopFocusHard();
       const plan = planAfterDemo();

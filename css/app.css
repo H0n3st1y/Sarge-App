@@ -1024,12 +1024,27 @@ html.calm *, html.calm *::before, html.calm *::after { animation: none !importan
   .timeline .row:has(.pill) .row-main strong { padding-right: 0; min-height: 0; }
 }
 
+@media (orientation: portrait) and (max-height: 760px) {
+  html:not(.framed) #session .late .boat { width: 68px; }
+  html:not(.framed) .session.late { gap: 8px; padding-top: calc(var(--top) + 16px); }
+  html:not(.framed) .late .slip-clock { margin-top: 12px; }
+}
+
 /* ---------------- Phone on its side: the time on the left, controls on the right ---------------- */
 @media (orientation: landscape) and (max-height: 520px) and (max-width: 959px) {
   :root { --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px); }
   .top { padding-left: calc(var(--left) + 18px); padding-right: calc(var(--right) + 14px); }
   .vista { min-height: 230px; }
   .vista-main { padding-top: 32px; }
+  /* Keep the original space for the lake when the countdown moves beside the task. */
+  html:not(.framed) .vista-main:has(.hero-big) {
+    min-height: 230px;
+    padding-top: clamp(0px, calc(var(--still) - 340px - var(--bottom)), 32px);
+  }
+  html:not(.framed) .hero:has(.hero-big) { grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; }
+  html:not(.framed) .hero:has(.hero-big) h2 { font-size: 24px; }
+  html:not(.framed) .hero-big { grid-area: 1 / 2 / 4 / 3; align-self: start; margin: 0; flex-direction: column; align-items: end; }
+  html:not(.framed) .hero-big span.long { font-size: 48px; }
   .session:has(> .tide, > .cam) { max-width: 880px; padding: 12px calc(var(--right) + 42px) 12px calc(var(--left) + 340px); justify-content: center; gap: 8px; }
   .session > :is(.tide, .cam) { position: absolute; left: calc(var(--left) + 40px); top: calc(var(--vh) / 2); margin: 0; transform: translateY(-50%); }
   .session > .cam { width: 264px; height: calc(var(--vh) - 48px); aspect-ratio: auto; }
