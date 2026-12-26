@@ -51,6 +51,9 @@ export const isDark = () => prefs.theme === "dark" || (prefs.theme === "system" 
 // The phone frame only makes sense on a screen wide enough to show it with room around it.
 export const canFrame = () => window.innerWidth >= 720;
 export const isFramed = () => Boolean(prefs.frame) && canFrame();
+// A real one, with a clock above the page.
+const touch = window.matchMedia("(hover: none) and (pointer: coarse)");
+export const onPhone = () => touch.matches && !isFramed();
 
 export function applyPrefs() {
   root.style.colorScheme = prefs.theme === "system" ? "light dark" : prefs.theme;
@@ -60,14 +63,35 @@ export function applyPrefs() {
   fitFrame();
   tint();
 }
-// The browser bar takes the color of whatever is at the top of the page: the sky, or the page itself.
+
+// The browser bar, or the strip behind a phone's clock, goes on where the page stops: it takes the color of the sky
+// in the painting, of the top bar once that has filled in, or of the page. A popup darkens it along with the rest.
+// Android and older iPhones read it from <meta name="theme-color">, newer iPhones from #roof (see app.css).
 let sky = null;
+let shade = 0;
+let scrolled = 0; // 0 at the top of a screen, 1 once the top bar has filled in
+const over = (under, color, amount) => under.map((v, i) => v + (color[i] - v) * amount);
 function tint() {
-  const color = (root.classList.contains("on-art") && sky) || (isDark() ? "#0c130f" : "#f6f5ea");
+  let color = isDark() ? [12, 19, 15] : [246, 245, 234];
+  if (root.classList.contains("on-art") && sky) color = over(sky, [10, 28, 20], shore < Infinity ? scrolled * .46 : 0); // no top bar over a full screen
+  if (isFramed()) color = [11, 31, 20]; // the wall behind the phone
+  const roof = `rgb(${over(color, [5, 11, 8], shade).map(Math.round).join(" ")})`;
+  if (roof === root.style.getPropertyValue("--roof")) return;
+  root.style.setProperty("--roof", roof);
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
     m.removeAttribute("media");
-    m.content = color;
+    m.content = roof;
   });
+}
+// The color at the top edge of the painting, as [r, g, b]. js/scene.js calls this while one turns into another.
+export function setSky(color) {
+  sky = color;
+  tint();
+}
+// How dark the page is behind a popup, 0 to 1.
+export function setShade(amount) {
+  shade = amount;
+  tint();
 }
 systemReduce.addEventListener?.("change", applyPrefs);
 systemDark.addEventListener?.("change", applyPrefs);
@@ -137,18 +161,17 @@ function onScroll() {
   cancelAnimationFrame(scrollRaf);
   scrollRaf = requestAnimationFrame(() => {
     const y = scrollY();
-    const s = Math.max(0, Math.min(1, y / 64));
-    root.style.setProperty("--s", s.toFixed(3));
+    scrolled = Math.max(0, Math.min(1, y / 64));
+    root.style.setProperty("--s", scrolled.toFixed(3));
     root.classList.toggle("scrolled", y > 4);
     root.classList.toggle("collapsed", y > 52);
-    setShore(shore, sky);
+    setShore(shore);
     moved(y);
   });
 }
-// Where the painting ends and the page begins, and the color of its sky. The top bar is light on one and dark on the other.
-export function setShore(at, color) {
+// Where the painting ends and the page begins. The top bar is light on one and dark on the other.
+export function setShore(at) {
   shore = at;
-  sky = color;
   root.classList.toggle("on-art", scrollY() < at - 56);
   tint();
 }

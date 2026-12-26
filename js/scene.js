@@ -12,34 +12,32 @@ const MET = "The Metropolitan Museum of Art";
 const SAAM = "Smithsonian American Art Museum";
 
 // size: pixels of the file. x, y: the part to keep in view when the screen crops it. sky, land: shown while it
-// loads. deep, shallow: water colors. glow: northern lights. rain, motes: weather and drifting specks.
+// loads. top: the color its upper edge fades into on a phone. deep, shallow: water colors. glow: northern lights.
+// rain, motes: weather and drifting specks.
 export const PAINTINGS = {
-  lake: { size: [2048, 1372], x: .52, y: .56, sky: "#bab39d", land: "#756c57", deep: "#14352a", shallow: "#9db79a", motes: .5,
+  lake: { size: [2048, 1372], x: .52, y: .56, sky: "#bab39d", land: "#756c57", top: "#5a574a", deep: "#14352a", shallow: "#9db79a", motes: .5,
     short: "Lake", title: "Lake George", by: "John Frederick Kensett", year: "1869", at: MET, url: "https://www.metmuseum.org/art/collection/search/11311" },
-  summit: { size: [1487, 2048], x: .6, y: .34, sky: "#a6827f", land: "#3f3337", deep: "#2a2431", shallow: "#c69a98", motes: .4,
+  summit: { size: [1487, 2048], x: .6, y: .34, sky: "#a6827f", land: "#3f3337", top: "#684c49", deep: "#2a2431", shallow: "#c69a98", motes: .4,
     short: "Sunrise", title: "Sunrise on the Matterhorn", by: "Albert Bierstadt", year: "after 1875", at: MET, url: "https://www.metmuseum.org/art/collection/search/10158" },
-  dusk: { size: [2048, 1185], x: .6, y: .5, sky: "#c89978", land: "#422722", deep: "#2b1a20", shallow: "#c08a7c", motes: .5,
+  dusk: { size: [2048, 1185], x: .6, y: .5, sky: "#c89978", land: "#422722", top: "#71513d", deep: "#2b1a20", shallow: "#c08a7c", motes: .5,
     short: "Dusk", title: "Whiteface Mountain from Lake Placid", by: "Sanford Robinson Gifford", year: "1866", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=9005" },
-  aurora: { size: [2048, 1358], x: .36, y: .42, sky: "#57564f", land: "#473f38", deep: "#0c2226", shallow: "#5b9a92", glow: 1, motes: .3,
+  aurora: { size: [2048, 1358], x: .36, y: .42, sky: "#57564f", land: "#473f38", top: "#2a3e3f", deep: "#0c2226", shallow: "#5b9a92", glow: 1, motes: .3,
     short: "Aurora", title: "Aurora Borealis", by: "Frederic Edwin Church", year: "1865", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=4806" },
-  sierra: { size: [2400, 1431], x: .44, y: .5, sky: "#847f71", land: "#3f3f39", deep: "#0b2a25", shallow: "#8fb0a2", motes: .6,
+  sierra: { size: [2400, 1431], x: .44, y: .5, sky: "#847f71", land: "#3f3f39", top: "#4e4937", deep: "#0b2a25", shallow: "#8fb0a2", motes: .6,
     short: "Sierra", title: "Among the Sierra Nevada, California", by: "Albert Bierstadt", year: "1868", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=2059" },
-  storm: { size: [1912, 1204], x: .66, y: .52, sky: "#403d33", land: "#413224", deep: "#12171a", shallow: "#5f6a63", rain: 1,
+  storm: { size: [1912, 1204], x: .66, y: .52, sky: "#403d33", land: "#413224", top: "#24241e", deep: "#12171a", shallow: "#5f6a63", rain: 1,
     short: "Storm", title: "Approaching Thunder Storm", by: "Martin Johnson Heade", year: "1859", at: MET, url: "https://www.metmuseum.org/art/collection/search/11050" },
-  pond: { size: [1627, 2048], x: .5, y: .46, sky: "#848f92", land: "#565f63", deep: "#143341", shallow: "#9cbcc4", motes: .3,
+  pond: { size: [1627, 2048], x: .5, y: .46, sky: "#848f92", land: "#565f63", top: "#50585f", deep: "#143341", shallow: "#9cbcc4", motes: .3,
     short: "Pond", title: "Dublin Pond, New Hampshire", by: "Abbott Handerson Thayer", year: "1894", at: SAAM, url: "https://americanart.si.edu/collections/search/artwork/?id=23930" },
-  oxbow: { size: [1860, 1254], x: .62, y: .6, sky: "#a39f9c", land: "#726c3c", deep: "#1a3522", shallow: "#a5bb95", motes: .5,
+  oxbow: { size: [1860, 1254], x: .62, y: .6, sky: "#a39f9c", land: "#726c3c", top: "#5b5659", deep: "#1a3522", shallow: "#a5bb95", motes: .5,
     short: "River bend", title: "The Oxbow", by: "Thomas Cole", year: "1836", at: MET, url: "https://www.metmuseum.org/art/collection/search/10497" },
-  merced: { size: [2048, 1462], x: .42, y: .56, sky: "#c9bea8", land: "#84683a", deep: "#232f1f", shallow: "#b9b088", motes: .6,
+  merced: { size: [2048, 1462], x: .42, y: .56, sky: "#c9bea8", land: "#84683a", top: "#5e5649", deep: "#232f1f", shallow: "#b9b088", motes: .6,
     short: "Yosemite", title: "Merced River, Yosemite Valley", by: "Albert Bierstadt", year: "1866", at: MET, url: "https://www.metmuseum.org/art/collection/search/10150" },
-  moon: { size: [1800, 1439], x: .36, y: .5, sky: "#543d23", land: "#35260f", deep: "#241a17", shallow: "#a98566", motes: 1,
+  moon: { size: [1800, 1439], x: .36, y: .5, sky: "#543d23", land: "#35260f", top: "#35210a", deep: "#241a17", shallow: "#a98566", motes: 1,
     short: "Moon", title: "Two Men Contemplating the Moon", by: "Caspar David Friedrich", year: "about 1825 to 1830", at: MET, url: "https://www.metmuseum.org/art/collection/search/438417" },
 };
 export const artFile = (name) => `art/${name}.webp`;
 const mapFile = (name) => `art/${name}-map.png`;
-
-// The top of a painting as it looks behind the clock and battery, for the browser's own bar.
-export const skyColor = (name) => `rgb(${rgb(PAINTINGS[name].sky).map((v) => Math.round(v * 118)).join(" ")})`;
 
 // Fetches the rest while nothing else is going on. From then on every screen has its painting at once, and offline.
 export function preload() {
@@ -70,11 +68,23 @@ export function skyArt(ms) {
 }
 
 // Where a painting sits so it covers w by h with (x, y) in view. Returns left, top, width, height in CSS pixels.
-export function cover([iw, ih], w, h, x = .5, y = .5) {
-  const edge = 18; // water and clouds pull in pixels from a little outside the frame
-  const scale = Math.max((w + edge * 2) / iw, (h + edge * 2) / ih);
-  const place = (size, room, at) => Math.min(-edge, Math.max(room + edge - size, room / 2 - size * at));
-  return [place(iw * scale, w, x), place(ih * scale, h, y), iw * scale, ih * scale];
+const EDGE = 18; // water and clouds pull in pixels from a little outside the frame
+const place = (size, room, at, mid = room / 2) => Math.min(-EDGE, Math.max(room + EDGE - size, mid - size * at));
+export function cover([iw, ih], w, h, x = .5, y = .5, zoom = 1, mid = h / 2) {
+  const scale = zoom * Math.max((w + EDGE * 2) / iw, (h + EDGE * 2) / ih);
+  return [place(iw * scale, w, x), place(ih * scale, h, y, mid), iw * scale, ih * scale];
+}
+
+// The same, seen from something that moves: past a wide painting sideways, up a tall one. p goes from 0 to 1 and
+// covers at most far pixels. Halfway there, y of the painting is at mid.
+export function glide([iw, ih], w, h, x, y, p, far, mid) {
+  const box = cover([iw, ih], w, h, x, y, 1.14, mid);
+  const axis = iw > ih ? 0 : 1;
+  const room = -EDGE * 2 - [w, h][axis] + box[axis + 2]; // how much of it is out of sight
+  const way = Math.min(far, room);
+  const start = Math.max(0, Math.min(room - way, -EDGE - box[axis] - way / 2));
+  box[axis] = -EDGE - start - way * (axis ? 1 - p : p);
+  return box;
 }
 
 // The same three waves the shader draws, so a boat can ride them.
@@ -88,7 +98,7 @@ precision highp float;
 uniform vec2 uSize, uFrom;
 uniform float uDpr, uTime, uMix, uShore, uLine, uLevel, uChop, uFlash, uPage;
 uniform sampler2D uArt0, uMap0, uArt1, uMap1;
-uniform vec4 uBox0, uBox1, uFx0, uFx1, uSpot, uDrops[8];
+uniform vec4 uBox0, uBox1, uFx0, uFx1, uSpot, uTop, uDrops[8];
 uniform vec3 uSky0, uSky1, uLand0, uLand1, uDeep, uShallow, uShade;
 out vec4 color;
 
@@ -255,6 +265,8 @@ void main() {
     c = mix(c, sea, wet);
     c += mix(uShallow, vec3(1), .5) * exp(-abs(deep - .6) * 1.05) * (.3 + .6 * noise(vec2(p.x * .014 + uTime * .3, uTime * .2))) * (1. - .85 * timer);
   }
+  // On a phone the sky runs out into one plain color at the top: the color of the strip behind the clock.
+  if (uTop.w > 0.) c = mix(uTop.rgb, c, smoothstep(0., uTop.w, p.y));
   c += (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * .022;
 
   // Shallow water, foam, and a thin sheet that runs a little further up the page.
@@ -296,6 +308,8 @@ export class Scene {
     this.flash = 0;
     this.quality = 1;
     this.lag = 0;
+    this.slack = 0;
+    this.top = [0, 0, 0];
     this.drops = [];
     this.boats = [];
     this.textures = new Map();
@@ -362,8 +376,12 @@ export class Scene {
   // and so does spot, a timer: [x, y, width, height]. timer: the edges of its digits, for boats to steer clear of.
   // scroll, view: how far the page is scrolled and how much of it shows. still: one picture, no motion.
   // next: the painting that is likely to come after this one, so it can be ready.
+  // mirror: the water is a lake with the painting in it, not a flood. glide: seconds a painting takes to go past.
+  // sail: where the boats are heading, 0 to 1, or a function. swell: how high the waves are.
+  // fade: how far down the sky takes to turn into the one color it has at the top edge. onTop hears about that color.
   show(want, boats = []) {
     const was = this.want;
+    const line = was && this.line();
     this.want = want;
     // A boat that was here already sails to its new place.
     const afloat = new Map(this.boats.map(({ el, at }) => [el, at]));
@@ -375,18 +393,23 @@ export class Scene {
     if (!this.gl) return this.flat();
     if (!was) {
       this.a = this.b = want.art;
+      this.came = this.time;
       this.settle();
     } else if (Boolean(was.full) !== Boolean(want.full)) {
       // On a tab the canvas scrolls with the page. Over the whole screen it is pinned.
       this.shore += (want.full ? -1 : 1) * (want.scroll || 0);
     }
-    if (want.art !== this.b) {
+    // From a gliding view to a still one it is a new picture as well, even of the same painting.
+    if (want.art !== this.b || (was && !was.glide !== !want.glide)) {
       // Changed again before the last one got far? Then the painting under it is still most of what shows.
       if (!this.mix || this.mix > .3) {
         this.a = this.b;
-        this.held = this.across; // the old painting stays where it was while the new one spreads over it
+        this.held = this.box; // the old painting stays where it was while the new one spreads over it
+        this.left = this.came;
       }
       this.b = want.art;
+      this.came = this.time;
+      this.gliding = Boolean(was?.glide && want.glide); // or keeps going, if both of them do
       this.mix = .001;
     }
     // A window that changes size, or a phone turned on its side, is not a new screen. The shore just follows.
@@ -399,6 +422,7 @@ export class Scene {
       this.shoreT = 0;
       this.shoreFor = far ? Math.max(.7, Math.min(1.35, Math.abs(this.shoreTo - this.shore) / 480)) : .3;
     }
+    if (was) this.slack = line - this.line() + this.slack;
     if (want.still) this.settle();
     this.float();
     this.wake();
@@ -416,12 +440,14 @@ export class Scene {
   // Skips every transition: reduced motion, or the first look at a page.
   settle() {
     this.settleShore();
+    this.slack = 0;
     this.mix = 0;
     this.a = this.b;
     this.level = this.read("level");
     this.shade = this.want.shade ?? NOWHERE;
     this.title = this.want.title ?? 0;
-    for (const boat of this.boats) boat.at = boat.to;
+    this.top = rgb(PAINTINGS[this.b].top);
+    for (const boat of this.boats) boat.at = this.read("sail", boat.to);
   }
 
   read(key, otherwise = 0) {
@@ -480,7 +506,7 @@ export class Scene {
     }
     const again = () => (this.raf = requestAnimationFrame((next) => this.frame(next)));
     const gap = t - this.last;
-    const busy = this.mix > 0 || this.shoreT < 1 || this.drops.length > 0 || this.scrolling > 0 || Math.abs(this.read("level") - this.level) > .004
+    const busy = want.glide || this.mix > 0 || this.shoreT < 1 || this.drops.length > 0 || this.scrolling > 0 || Math.abs(this.read("level") - this.level) > .004
       || this.boats.some(({ at, to }) => Math.abs(to - at) > .002);
     // Slow water looks the same at 30 frames a second and uses half the battery.
     if (this.last && !busy && gap < 30) return again();
@@ -526,7 +552,10 @@ export class Scene {
     const shade = this.want.shade ?? NOWHERE;
     this.shade = Math.abs(shade - this.shade) > 2000 ? shade : follow(this.shade, shade, 5);
     this.title = follow(this.title, this.want.title ?? 0, 5);
-    for (const boat of this.boats) boat.at = follow(boat.at, boat.to, 1.3);
+    this.slack = follow(this.slack, 0, 4);
+    const top = rgb(PAINTINGS[this.mix > 0 && this.mix < .2 ? this.a : this.b].top);
+    this.top = this.top.map((v, i) => follow(v, top[i], 3.5));
+    for (const boat of this.boats) boat.at = follow(boat.at, this.read("sail", boat.to), 1.3);
     for (const d of this.drops) d.age += dt;
     this.drops = this.drops.filter((d) => d.age < 2.6);
     // Far-off lightning in the storm: one soft glow every ten seconds or so, never a strobe.
@@ -588,9 +617,8 @@ export class Scene {
     const since = texture && map && this.textures.get(artFile(name)).since;
     const shown = !texture || !map ? 0 : want.still ? 1 : Math.min(1, (this.time - since) / .7);
     const leaving = this.mix > 0 && n === 0;
-    const across = leaving ? this.held : want.pan == null ? art.x + Math.sin(this.time * .05) * .035 : .16 + this.read("pan") * .7;
-    if (!leaving) this.across = across;
-    const [x, y, w, h] = cover(art.size, this.w, Math.min(this.line(), this.h), across, art.y);
+    const [x, y, w, h] = (leaving && !this.gliding && this.held) || this.place(art, leaving ? this.left : this.came);
+    if (!leaving) this.box = [x, y, w, h];
     // While the page scrolls the painting lags behind it a little, like something far away.
     const lag = want.full || want.still ? 0 : Math.max(0, want.scroll || 0) * .28;
     set("uBox", x, y + lag, w, h);
@@ -599,9 +627,21 @@ export class Scene {
     set("uFx", shown, art.glow || 0, art.rain || 0, art.motes || 0);
   }
 
-  // Top of the mirrored strip above the shore. Off the screen when the picture covers it.
+  // Where a painting goes, if it came on at that time.
+  place(art, came) {
+    const { want, w } = this;
+    const h = Math.min(this.line() - this.slack, this.h);
+    if (want.glide && !want.still) {
+      const p = 1 - Math.abs(1 - ((this.time - came) / want.glide) % 2); // there, and back again if nothing takes over
+      return glide(art.size, w, h, art.x, art.y, p, want.glide * 26, (h + (want.title || 0)) / 2); // in the middle of what the title leaves free
+    }
+    return cover(art.size, w, h, want.pan == null ? art.x + Math.sin(this.time * .05) * .035 : .16 + this.read("pan") * .7, art.y);
+  }
+
+  // From here down the picture is mirrored: a strip above the shore, or all of the water if that is a lake.
+  // Between the two the line takes a moment to move over.
   line() {
-    return this.shore - Math.min(74, this.shore * .2);
+    return (this.want.mirror ? this.surface() : this.shore - Math.min(74, this.shore * .2)) + this.slack;
   }
 
   // Where the rising water is, from the top of the screen.
@@ -610,7 +650,7 @@ export class Scene {
   }
 
   swell() {
-    return 2.1 + this.chop * 5 + (PAINTINGS[this.b ?? this.want.art].rain ? 1.6 : 0);
+    return (this.want.swell || 2.1) + this.chop * 5 + (PAINTINGS[this.b ?? this.want.art].rain ? 1.6 : 0);
   }
 
   draw() {
@@ -634,13 +674,21 @@ export class Scene {
     set("uPage", want.dark ? .55 : 1);
     set("uDeep", ...blend("deep"));
     set("uShallow", ...blend("shallow"));
-    set("uShade", this.title, this.shade, want.full ? .86 : want.dark ? .82 : .96);
+    set("uShade", this.title, this.shade, want.mirror ? .96 : want.full ? .86 : want.dark ? .82 : .96);
     set("uSpot", ...(want.spot || [0, 0, 0, 0]));
+    set("uTop", ...this.top, want.fade || 0);
     const drops = new Float32Array(32);
     this.drops.forEach((d, i) => drops.set([d.x, d.y, d.age, d.strength], i * 4));
     gl.uniform4fv(this.at.get("uDrops"), drops);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.tell();
     this.float();
+  }
+
+  tell() {
+    const color = this.top.map((v) => Math.round(v * 255));
+    if (String(color) !== this.told) this.onTop?.(color);
+    this.told = String(color);
   }
 
   // Boats sit on the surface and tilt with it. On a tab they float in the strip above the shore.
@@ -675,7 +723,9 @@ export class Scene {
     this.plain.className = want.full ? "flat full" : "flat";
     const water = want.full && this.level ? `linear-gradient(to top, ${art.deep}e6 ${(this.level * 100).toFixed(1)}%, transparent 0),` : "";
     this.plain.style.height = want.full ? "" : `${want.shore}px`;
-    this.plain.style.background = `linear-gradient(${art.deep}99, ${art.deep}66 30%, ${art.deep}cc), ${water} url("${artFile(want.art)}") ${art.x * 100}% ${art.y * 100}% / cover`;
+    const sky = want.fade ? `linear-gradient(${art.top}, transparent ${want.fade}px),` : "";
+    this.plain.style.background = `${sky} linear-gradient(${art.deep}99, ${art.deep}66 30%, ${art.deep}cc), ${water} url("${artFile(want.art)}") ${art.x * 100}% ${art.y * 100}% / cover`;
+    this.tell();
     this.float();
   }
 

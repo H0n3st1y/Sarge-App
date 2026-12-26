@@ -53,7 +53,9 @@ Every tab opens on a real landscape painting that moves: lakes ripple, clouds dr
 | [Oura](https://9to5google.com/2025/10/20/oura-app-redesign/) (2025 redesign) | Today leads with the one thing that matters now, and the scene shows your state: a storm when you're late, a summit when the day is done |
 | [Gentler Streak](https://developer.apple.com/news/?id=3m0ht22s) | A mascot used lightly: the pixel bear in its boat, on empty screens and after a finished block |
 
-**The first screen** tells Jordan's Tuesday evening in six paintings. It counts down the last seconds to 6:00 PM, then a storm floods in and Calc starts by itself. Keep scrolling and the water rises through the 50 minutes, YouTube has to wait for one slow breath, the Slip Receipt comes up under the northern lights, and the sun rises on "Your turn." Swipe, scroll, tap the painting or press the arrow keys (a presenter's clicker works too). Leave it alone and it plays by itself, with a pause button at the top.
+**The first screen** never stands still. While you put in your name, a day goes by behind the form, from sunrise to moonlight in eight paintings, and the bear sails past them on a lake that mirrors each one. It opens on the painting that matches the sky outside. Every letter you type lands in the water like a drop, and your name turns up on the side of the boat. Tap the painting for the next one.
+
+**The story** is for showing Sarge to someone, like a judge: **Settings → Play the story**. It tells Jordan's Tuesday evening in six paintings. It counts down the last seconds to 6:00 PM, then a storm floods in and Calc starts by itself. Keep scrolling and the water rises through the 50 minutes, YouTube has to wait for one slow breath, the Slip Receipt comes up under the northern lights, and the sun rises on "Your turn." Swipe, scroll, tap the painting or press the arrow keys (a presenter's clicker works too). Leave it alone and it plays by itself, with a pause button at the top.
 
 **The paintings.** All ten are in the public domain, shared by the two museums as open access. Settings has a page about them.
 
@@ -70,17 +72,17 @@ Every tab opens on a real landscape painting that moves: lakes ripple, clouds dr
 | Yosemite (Focus) | Albert Bierstadt, *Merced River, Yosemite Valley*, 1866 | [The Met](https://www.metmuseum.org/art/collection/search/10150) |
 | Moon (Squad) | Caspar David Friedrich, *Two Men Contemplating the Moon*, about 1825 to 1830 | [The Met](https://www.metmuseum.org/art/collection/search/438417) |
 
-**Motion:** taps leave rings on the water, and the next painting spreads from your finger like ink. Screens rise in, the large title collapses into the top bar on scroll, charts grow and numbers count up as they come into view, popups slide up with a spring and can be dragged down to close. Everything respects Reduce Motion, which shows still pictures instead.
+**Motion:** taps leave rings on the water, and the next painting spreads from your finger like ink. Screens rise in, the large title collapses into the top bar on scroll, charts grow and numbers count up as they come into view, popups slide up with a spring and can be dragged down to close. On an iPhone the strip behind the clock takes the color of the painting's sky, so the two look like one picture. Everything respects Reduce Motion, which shows still pictures instead.
 
 **Speed:** the scenery is one shader on one canvas. It draws 30 frames a second when nothing happens, stops when you scroll past it or leave the app, and lowers its own resolution if a phone can't keep up. Without WebGL 2 the same paintings stand still.
 
-**Settings:** study hours, reminders, breathing pause, Hard Mode, daily limit, focus length, theme (Auto, Light, Dark), scenery (Auto or any painting), motion (Auto, Full, Reduced), Sergeant voice (Plain, Coach, Drill, which changes what Sarge says when you try to quit or start late), sounds, haptics, backup download and restore, and erase everything.
+**Settings:** the story and Jordan's demo, study hours, reminders, breathing pause, Hard Mode, daily limit, focus length, theme (Auto, Light, Dark), scenery (Auto or any painting), motion (Auto, Full, Reduced), Sergeant voice (Plain, Coach, Drill, which changes what Sarge says when you try to quit or start late), sounds, haptics, backup download and restore, and erase everything.
 
 **Laptop:** a side rail and two-column screens. **Phone on its side:** the timer sits next to the controls. **Presenter mode** (press **P**, or Settings) shows Sarge inside a phone frame next to the tagline, for projecting at ICDC. It shows whatever is open in that browser: open Jordan's demo first, or add a few tasks of your own.
 
 ## Getting started
 
-Tap **Get started**, enter your first name and tap it again. Select **Give me a quick tour** for a walkthrough or open **Settings → Take the quick tour** later. Your plan is saved in the browser. Clearing site data removes it.
+Enter your first name and tap **Get started**. Select **Give me a quick tour** first for a walkthrough or open **Settings → Take the quick tour** later. Your plan is saved in the browser. Clearing site data removes it.
 
 1. On **Today**, choose **Add a task** and enter the due date and time estimate.
 2. **Plan** shows the next scheduled session. Use **Start now** to begin an unlocked session early.
@@ -96,7 +98,7 @@ Tap **Get started**, enter your first name and tap it again. Select **Give me a 
 
 ## Jordan's demo
 
-Tap **Try Jordan’s demo** on the first screen, or in **Settings → Help** if you already have a plan. Your plan stays where it is. The demo has its own save, and a **Demo** button sits at the top until you leave.
+Tap **Try Jordan’s demo** on the first screen, or in **Settings → Show Sarge to someone** if you already have a plan. Your plan stays where it is. The demo has its own save, and a **Demo** button sits at the top until you leave.
 
 It's Jordan's Tuesday from the pitch script, on its own clock starting at **5:55 PM**:
 
@@ -133,7 +135,8 @@ css/app.css            all styles (light, dark, laptop, presenter mode)
 fonts/                 Lexend, self-hosted so it works offline
 js/core.js             scheduling, slips, honest estimates, ladder, report (pure logic, tested)
 js/demo.js             Jordan's demo Tuesday
-js/landing.js          the first screen, a story told by scrolling
+js/start.js            the first screen, a day going by behind the form
+js/story.js            the story in Settings, told by scrolling
 js/study.js            rituals, streaks, entitlements and shared sessions
 js/receipt.js          bear artwork and shareable receipts
 js/unlock.js           printable QR codes and local scanning

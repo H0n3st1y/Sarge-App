@@ -1,4 +1,4 @@
-// The first screen: Jordan's Tuesday evening in six paintings.
+// Settings › Play the story: Jordan's Tuesday evening in six paintings, for showing Sarge to someone.
 //
 // The page is a tall, empty track, and everything you see is pinned in front of it. Scrolling moves a playhead:
 // the words change over, the next painting spreads across the screen and the bear sails on.
@@ -17,7 +17,7 @@ const LOW = .17; // how much of the screen is water at low tide
 // level: how high the water stands. brim is just above the words (on a laptop, below them), high just below the heading.
 // from: what the next painting spreads out of when nobody touched the screen.
 // stay: seconds until the story moves on. long: extra screens of scrolling, for a scene that moves with your finger.
-const SCENES = [
+export const SCENES = [
   { art: "dusk", boat: .92, mood: "okay", stay: COUNT, from: ".count", level: (s) => s.brim },
   { art: "storm", boat: .06, mood: "worried", stay: 9, from: ".on-it", level: () => LOW },
   { art: "sierra", boat: .8, mood: "proud", stay: 12, long: 1.2, from: ".left", level: (s) => LOW + (s.high - LOW) * s.part },
@@ -27,11 +27,13 @@ const SCENES = [
 ];
 const LAST = SCENES.length - 1;
 
-const PLAY = '<path d="M8 5.5v13l11-6.5z"/>';
-const PAUSE = '<path d="M9 5.5v13M15 5.5v13"/>';
+const icon = (path) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+const PLAY = icon('<path d="M8 5.5v13l11-6.5z"/>');
+const PAUSE = icon('<path d="M9 5.5v13M15 5.5v13"/>');
+const CLOSE = icon('<path d="m6 6 12 12M18 6 6 18"/>');
 
-// logo, gear, boat and marks (the ones the water rises past) are the app's own drawings.
-export function landing({ logo, gear, boat, marks }) {
+// logo, boat and marks (the ones the water rises past) are the app's own drawings.
+export function storyPage({ logo, boat, marks }) {
   const words = [`
       <p class="eyebrow">Jordan’s Tuesday · 5:59 PM</p>
       <h1>Make time to study.</h1>
@@ -56,28 +58,19 @@ export function landing({ logo, gear, boat, marks }) {
       <p>Your Slip Receipt shows what you planned, what you finished and how often you slipped.</p>`, `
       <p class="eyebrow">Wednesday · 7:00 AM</p>
       <h2>Your turn.</h2>
-      <p>Ready now? Start a focus timer whenever you like.</p>
-      <form class="stack" id="name-form">
-        <label class="field">First name<input id="name-input" maxlength="30" autocomplete="given-name" placeholder="Your name" required></label>
-        <p class="fine">Your plan is saved in this browser on this device.</p>
-        <label class="tour-opt"><input type="checkbox" id="show-tour"> Give me a quick tour</label>
-        <button class="btn primary big" type="submit">Get started</button>
-        <button class="btn big" type="button" data-act="demo">Try Jordan’s demo</button>
-      </form>`];
-  const beats = SCENES.map(({ art, long = 0 }, n) => `<section class="beat" data-beat="${art}" style="--long:${long}"><div class="words">${words[n]}</div></section>`);
-  return `<main class="welcome">
-    <header class="story-top">
+      <p>Open Jordan’s demo and wait. Calc starts five minutes later, by itself.</p>
+      <div class="pair">
+        <button class="btn primary big" data-act="demo">Try Jordan’s demo</button>
+        <button class="btn big" data-act="story-close">Done</button>
+      </div>`];
+  return `<main class="welcome story" tabindex="-1" aria-label="Sarge in six paintings">
+    <header class="welcome-top">
       <div class="story-bar" aria-hidden="true">${"<i></i>".repeat(SCENES.length)}</div>
       <div class="brand">${logo} Sarge</div>
       <button class="icon-btn story-play" data-act="story-play"></button>
-      <button class="icon-btn" data-sheet="settings" aria-label="Settings">${gear}</button>
+      <button class="icon-btn" data-act="story-close" aria-label="Close the story">${CLOSE}</button>
     </header>
-    ${beats.shift()}
-    <div class="dock">
-      <button class="btn primary big" data-act="story-start">Get started</button>
-      <button class="btn big" data-act="demo">Try Jordan’s demo</button>
-    </div>
-    ${beats.join("")}
+    ${SCENES.map(({ art, long = 0 }, n) => `<section class="beat" data-beat="${art}" style="--long:${long}"><div class="words">${words[n]}</div></section>`).join("")}
     <div class="boat bear" data-boat="${SCENES[0].boat}">${boat}</div>
   </main>`;
 }
@@ -104,7 +97,7 @@ export class Story {
     Object.assign(this, {
       root, at: -1, off: 0, part: 0, here: 0, wait: 0, rest: 0, playing: true, move: null, spot: null, last: 0,
       beats: all(".beat"), words: all(".words"), bars: all(".story-bar i"), breaths: all(".breath b"),
-      bear: root.querySelector(".bear"), dock: root.querySelector(".dock"), play: root.querySelector(".story-play"),
+      bear: root.querySelector(".bear"), play: root.querySelector(".story-play"),
     });
     root.addEventListener("click", (e) => {
       // A tap on the painting turns the page, and the next one spreads from the finger.
@@ -159,13 +152,6 @@ export class Story {
     });
     if (at !== this.at) this.enter(at);
     else this.tell();
-    this.swap();
-  }
-
-  // The last scene has its own two buttons, in the same place as the dock's. They trade places once the page has come to rest there.
-  swap() {
-    if (this.at !== LAST || this.off < -.01) this.dock.inert = false;
-    else if (noMotion() || this.rest > .2) this.dock.inert = true;
   }
 
   enter(at) {
@@ -251,7 +237,7 @@ export class Story {
     this.spot = null;
     this.hold();
     const turn = { ArrowRight: 1, ArrowDown: 1, PageDown: 1, ArrowLeft: -1, ArrowUp: -1, PageUp: -1 }[e.key];
-    if (!turn || e.target.closest?.("input")) return;
+    if (!turn) return;
     // Up and down scroll through a long scene first, like they do on any page.
     const more = this.stops[this.at].room && (turn > 0 ? this.part < .99 : this.part > .01);
     if (more && ["ArrowUp", "ArrowDown"].includes(e.key)) return;
@@ -293,7 +279,7 @@ export class Story {
 
   label() {
     const on = this.playing && this.at < LAST;
-    this.play.innerHTML = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${on ? PAUSE : PLAY}</svg>`;
+    this.play.innerHTML = on ? PAUSE : PLAY;
     this.play.setAttribute("aria-label", on ? "Pause the story" : this.at < LAST ? "Play the story" : "Play the story again");
   }
 
@@ -306,7 +292,6 @@ export class Story {
     if (this.root.closest("[inert]")) return; // a popup is open
     this.wait -= dt;
     this.rest += dt;
-    this.swap();
     const { move } = this;
     if (move) {
       move.done = Math.min(1, move.done + dt / move.seconds);
