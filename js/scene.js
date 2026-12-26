@@ -383,6 +383,8 @@ export class Scene {
     const was = this.want;
     const line = was && this.line();
     this.want = want;
+    // A higher tide from the previous screen must clear the new controls from the first frame.
+    if (want.maxLevel != null) this.level = Math.min(this.level, want.maxLevel);
     // A boat that was here already sails to its new place.
     const afloat = new Map(this.boats.map(({ el, at }) => [el, at]));
     this.boats = boats.map((el) => {

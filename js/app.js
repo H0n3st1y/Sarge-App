@@ -492,10 +492,13 @@ function scenery() {
     // Keep the boat below the check-in button, even when the task title wraps.
     if (layer.classList.contains("late") && !isFramed()) {
       const boat = $(".boat", layer);
-      const clear = end($('[data-act="checkin"]', layer)) + boat.offsetHeight + 10;
-      const level = 1 - clear / want.view;
-      boat.style.visibility = level < .04 ? "hidden" : "";
-      if (level >= .04) want.level = Math.min(want.level, level);
+      const clear = end($('[data-act="checkin"]', layer)) + boat.offsetHeight + 16;
+      const maxLevel = 1 - clear / want.view;
+      boat.style.visibility = maxLevel < .04 ? "hidden" : "";
+      if (maxLevel >= .04) {
+        want.maxLevel = maxLevel;
+        want.level = Math.min(want.level, maxLevel);
+      }
     }
     const heading = $("h1", layer) || $(".eyebrow", layer);
     want.title = end(timer ? heading : [...layer.children].filter((el) => !el.matches(".boat")).at(-1));
